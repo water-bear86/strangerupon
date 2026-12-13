@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "build": "node --check public/app.js && node --check netlify/functions/swap.mjs && node --check moderation.mjs && node --check visual.mjs && node --check exchange.mjs"
+    "build": "node --check public/app.js && node --check netlify/functions/swap.mjs && node --check netlify/functions/hits.mjs && node --check moderation.mjs && node --check visual.mjs && node --check exchange.mjs"
   },
   "dependencies": {
     "@netlify/database": "2.0.4",

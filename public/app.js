@@ -122,3 +122,55 @@ dialog.addEventListener('click', event => {
   if (event.clientX < rect.left || event.clientX > rect.right ||
       event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
 })
+
+// Each row is a five-bit strip of a 5×7 pixel numeral.
+const numerals = [
+  [14, 17, 19, 21, 25, 17, 14],
+  [4, 12, 4, 4, 4, 4, 14],
+  [14, 17, 1, 2, 4, 8, 31],
+  [30, 1, 1, 14, 1, 1, 30],
+  [2, 6, 10, 18, 31, 2, 2],
+  [31, 16, 16, 30, 1, 1, 30],
+  [14, 16, 16, 30, 17, 17, 14],
+  [31, 1, 2, 4, 8, 8, 8],
+  [14, 17, 17, 14, 17, 17, 14],
+  [14, 17, 17, 15, 1, 1, 14]
+]
+
+async function showHits() {
+  const counter = document.querySelector('#hits')
+  if (!counter) return
+  try {
+    const response = await fetch('/api/hits', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin',
+      redirect: 'error', signal: AbortSignal.timeout(8000)
+    })
+    if (!response.ok) throw new Error()
+    const { hits } = await response.json()
+    if (typeof hits !== 'string' || !/^[1-9]\d{0,18}$/.test(hits)) throw new Error()
+
+    const digits = hits.padStart(7, '0')
+    const canvas = counter.querySelector('canvas')
+    canvas.width = digits.length * 8
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#252c20'
+    for (let x = 7; x < canvas.width - 1; x += 8) ctx.fillRect(x, 0, 1, canvas.height)
+    ctx.fillStyle = '#a4ff51'
+    for (let i = 0; i < digits.length; i++) {
+      numerals[digits[i]].forEach((row, y) => {
+        for (let x = 0; x < 5; x++) {
+          if (row & (16 >> x)) ctx.fillRect(i * 8 + x + 1, y + 1, 1, 1)
+        }
+      })
+    }
+    canvas.textContent = digits
+    counter.setAttribute('aria-label', hits + (hits === '1' ? ' homepage hit' : ' homepage hits'))
+  } catch {
+    // Never interrupt a swap or invent a total if the counter is unavailable.
+    counter.hidden = true
+  }
+}
+
+// Run once per document, including reloads, but skip cached Back restores.
+if (document.prerendering) document.addEventListener('prerenderingchange', showHits, { once: true })
+else showHits()

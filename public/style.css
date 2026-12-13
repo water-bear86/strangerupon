@@ -104,12 +104,39 @@ input::placeholder { color: #696866; opacity: 1 }
 #receipt { margin-top: 1em; overflow-wrap: anywhere }
 #report { text-decoration: underline; text-underline-offset: .2em; margin-left: .35em; min-height: 40px }
 footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   justify-content: center;
   align-items: center;
-  gap: clamp(24px, 2.5vw, 36px);
+  gap: 4px clamp(24px, 2.5vw, 36px);
   padding: 0 16px max(12px, 2svh, env(safe-area-inset-bottom));
   font-size: clamp(15px, 1.15vw, 18px);
+}
+footer a:first-child { justify-self: end }
+footer a:last-child { justify-self: start }
+footer:has(#hits[hidden]) { grid-template-columns: auto auto }
+#hits:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px 3px 7px;
+  background: #30312d;
+  border: 1px solid var(--ink);
+  box-shadow: inset 1px 1px #83847c, inset -1px -1px #161714, 0 1px var(--ink);
+  color: var(--paper);
+  font: bold 11px/1 "Courier New", monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#hits:not([aria-label]) { visibility: hidden }
+#hits canvas {
+  display: block;
+  height: 18px;
+  width: auto;
+  max-width: min(100vw - 96px, 224px);
+  image-rendering: pixelated;
+  background: #050704;
+  box-shadow: 0 -1px #111, 0 1px #65685e;
 }
 footer a {
   display: inline-flex;
@@ -144,12 +171,17 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   .action { padding: 0 .76em; gap: .35em }
   #status, #receipt { font-size: clamp(14px, 4cqw, 17px) }
 }
-@media (max-height: 530px) and (min-width: 601px) {
-  :root { --width: min(52vw, 88svh, 440px) }
+@media (max-width: 499px), (max-width: 600px) and (min-height: 531px) {
+  footer { grid-template-columns: auto auto }
+  #hits { grid-column: 1 / -1; grid-row: 1; justify-self: center }
+}
+@media (max-height: 530px) and (min-width: 500px) {
+  :root { --width: min(52vw, 84svh, 440px) }
   body { grid-template-rows: 1fr auto }
   header { position: absolute; right: 0; padding: 5px 12px }
   footer { padding-bottom: 4px }
-  .intro { margin-bottom: .8em }
+  .intro { margin: .35em auto .8em }
+  #hits canvas { max-width: min(100vw - 332px, 224px) }
 }
 @media (prefers-reduced-motion: reduce) {
   *, #swap[aria-busy=true] .action svg { animation: none; transition: none }
