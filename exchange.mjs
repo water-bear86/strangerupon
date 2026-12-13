@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { moderate, normalizeUrl, ReviewError } from './moderation.mjs'
+import { moderate, normalizeUrl, ReviewError, withinDeadline } from './moderation.mjs'
 import ranking from './top500.json' with { type: 'json' }
 
 // First 500 entries of Tranco's 2026-12-12 daily top-1m.csv, https://tranco-list.eu/.
@@ -20,18 +20,22 @@ export function checkDomain(url) {
   }
 }
 
-export async function checkUrl(url, lookup = fetch) {
+export async function checkUrl(url, lookup = fetch, signal) {
   checkDomain(url)
   const name = new URL(url).hostname
   // Only send the hostname to the independent adult-content and malware filter.
   const endpoint = 'https://family.cloudflare-dns.com/dns-query?type=A&name=' + encodeURIComponent(name)
   let data
   try {
+    const timeout = AbortSignal.timeout(2500)
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
+    deadline.throwIfAborted()
     const res = await lookup(endpoint, {
-      headers: { Accept: 'application/dns-json' }, redirect: 'error', signal: AbortSignal.timeout(2500)
+      headers: { Accept: 'application/dns-json' }, redirect: 'error', signal: deadline
     })
     if (!res.ok) throw unavailable()
     data = await res.json()
+    deadline.throwIfAborted()
   } catch {
     throw unavailable()
   }
@@ -54,12 +58,32 @@ export async function report(sql, visitor, requestId) {
   return { reported: true }
 }
 
-export async function exchange(sql, { visitor, requestId, url, apiKey }, review = moderate) {
+export async function exchange(sql, { visitor, requestId, url, apiKey, signal: caller }, review = moderate) {
+  const budget = new AbortController()
+  const signal = caller ? AbortSignal.any([caller, budget.signal]) : budget.signal
+  const options = {
+    apiKey, signal,
+    checkUrl: (site, readSignal = signal) => checkUrl(site, fetch, readSignal)
+  }
+
+  // The budget spans every candidate and revision. Only race read-only
+  // reviews, since timing out a database write would leave its outcome unknown.
+  const timer = setTimeout(() => budget.abort(), 40_000)
+  const inspect = site => withinDeadline(signal, () => review(site, options))
+
+  try {
+    return await swap(sql, { visitor, requestId, url }, inspect, signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function swap(sql, { visitor, requestId, url }, inspect, signal) {
   const submitted = normalizeUrl(url)
   checkDomain(submitted)
-  const options = { apiKey, checkUrl }
   let incoming
   for (let attempt = 0; attempt < 4; attempt++) {
+    if (signal.aborted) throw unavailable()
     const [state] = await sql`
       SELECT w.url, w.revision, w.visitor = ${visitor} AS waiting,
              w.checked_at < now() - interval '5 minutes' AS stale,
@@ -75,14 +99,14 @@ export async function exchange(sql, { visitor, requestId, url, apiKey }, review 
     }
     if (state.waiting) throw new ReviewError(409, waitingMessage)
     if (state.blocked) throw declined()
-    incoming ??= await review(submitted, options)
+    incoming ??= await inspect(submitted)
 
     // An older link may have changed while waiting. Do not pass on a changed
     // redirect or a reported page. Provider outages leave the exchange untouched.
     let replace = state.flagged
     if (!replace && state.stale) {
       try {
-        replace = (await review(state.url, options)) !== state.url
+        replace = (await inspect(state.url)) !== state.url
       } catch (error) {
         if (!(error instanceof ReviewError) || error.status === 503) throw error
         replace = true
@@ -95,7 +119,7 @@ export async function exchange(sql, { visitor, requestId, url, apiKey }, review 
       for (const candidate of starterSites) {
         if (candidate === incoming || candidate === state.url || flagged.some(row => row.url === candidate)) continue
         try {
-          if (await review(candidate, options) === candidate) {
+          if (await inspect(candidate) === candidate) {
             backup = candidate
             break
           }
@@ -105,6 +129,7 @@ export async function exchange(sql, { visitor, requestId, url, apiKey }, review 
       }
       if (!backup) throw unavailable()
     }
+    if (signal.aborted) throw unavailable()
     const [result] = await sql`
       SELECT * FROM exchange_site(${visitor}, ${requestId}, ${incoming}, ${state.revision}, ${backup})`
     switch (result.outcome) {

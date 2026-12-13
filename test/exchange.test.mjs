@@ -40,10 +40,27 @@ test('family DNS rejects blocked domains and fails closed if filtering is unavai
   })
 })
 
+test('family DNS observes cancellation before and during the lookup', async () => {
+  const url = 'https://museum.org/'
+  const controller = new AbortController()
+  let forwarded
+  await assert.rejects(checkUrl(url, async (_, { signal }) => {
+    forwarded = signal
+    controller.abort()
+    return Response.json({ Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] })
+  }, controller.signal), { status: 503 })
+  assert.equal(forwarded.aborted, true)
+  let called = false
+  await assert.rejects(checkUrl(url, () => { called = true }, controller.signal), { status: 503 })
+  assert.equal(called, false)
+})
+
 describe('Postgres exchange', () => {
   const db = new PGlite()
   const sql = async (...args) => (await db.sql(...args)).rows
-  const pending = async () => (await sql`SELECT * FROM waiting`)[0]
+  // Keep the seed's '-infinity' timestamp intact instead of comparing invalid JS dates.
+  const pending = async () => (await sql`
+    SELECT singleton, revision, visitor, url, checked_at::text AS checked_at FROM waiting`)[0]
   const approve = async url => url
   const swap = (request, review = approve) => exchange(sql, request, review)
   const request = (name, url) => ({ visitor: visitorHash(name), requestId: randomUUID(), url })
@@ -136,6 +153,103 @@ describe('Postgres exchange', () => {
     assert.ok(![a, b, c].includes(result.url))
     assert.ok(checked.includes(result.url))
     assert.equal((await pending()).url, b)
+  })
+
+  test('unsafe outgoing sites require an approved backup before any handoff', async () => {
+    const original = await pending()
+    const next = request('first', a)
+    for (const status of [422, 503]) {
+      const candidates = []
+      await assert.rejects(swap(next, async url => {
+        if (url === a) return url
+        if (url === seed) throw new ReviewError(422, 'unsafe')
+        candidates.push(url)
+        throw new ReviewError(status, 'backup rejected')
+      }), { status: 503 })
+      assert.ok(candidates.length > 0)
+      if (status === 503) assert.equal(candidates.length, 1)
+      assert.deepEqual(await pending(), original)
+      assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+    }
+
+    const result = await swap(next, async url => {
+      if (url === seed) throw new ReviewError(422, 'unsafe')
+      return url
+    })
+    assert.ok(![seed, a].includes(result.url))
+    assert.equal((await pending()).url, a)
+  })
+
+  test('cancellation overrides late approval or rejection at any review stage', async () => {
+    const original = await pending()
+    const next = request('first', a)
+    for (const stopAt of ['incoming', 'stale', 'backup']) {
+      const controller = new AbortController()
+      const seen = []
+      await assert.rejects(swap({ ...next, signal: controller.signal }, async url => {
+        const stage = url === a ? 'incoming' : url === seed ? 'stale' : 'backup'
+        seen.push(stage)
+        if (stage === stopAt) controller.abort()
+        if (stage === 'stale') throw new ReviewError(422, 'unsafe')
+        return url
+      }), { status: 503 })
+      assert.equal(seen.at(-1), stopAt)
+      assert.deepEqual(await pending(), original)
+      assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+    }
+    assert.equal((await swap(next)).url, seed)
+  })
+
+  test('one 40-second deadline bounds a stalled backup even after a revision retry', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const next = request('first', a)
+    const signals = []
+    const started = Promise.withResolvers()
+    const late = Promise.withResolvers()
+    const slow = swap(next, async (url, { signal }) => {
+      signals.push(signal)
+      if (url === a) {
+        t.mock.timers.tick(30_000)
+        // A different exchange wins, and the new outgoing site now needs a review.
+        await swap(request('second', b))
+        await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
+        return url
+      }
+      if (url === seed && signals.length === 2) return url
+      if (url === b) throw new ReviewError(422, 'unsafe')
+      started.resolve()
+      return late.promise
+    })
+    await Promise.race([started.promise, slow])
+    const current = await pending()
+    const receipts = await sql`SELECT * FROM receipts`
+    assert.equal(current.url, b)
+    assert.equal(signals.length, 4)
+    assert.equal(new Set(signals).size, 1)
+    t.mock.timers.tick(9_999)
+    assert.equal(signals[0].aborted, false)
+    t.mock.timers.tick(1)
+    assert.equal(signals[0].aborted, true)
+    await assert.rejects(slow, { status: 503 })
+    late.resolve(seed)
+    assert.deepEqual(await pending(), current)
+    assert.deepEqual(await sql`SELECT * FROM receipts`, receipts)
+    assert.equal((await swap(next)).url, b)
+  })
+
+  test('cancellation after the atomic write starts still returns its receipt', async () => {
+    const controller = new AbortController()
+    const next = request('first', a)
+    const delayed = async (parts, ...values) => {
+      const result = await sql(parts, ...values)
+      if (parts[0].includes('exchange_site')) controller.abort()
+      return result
+    }
+    const result = await exchange(delayed, { ...next, signal: controller.signal }, approve)
+    assert.equal(controller.signal.aborted, true)
+    assert.equal(result.url, seed)
+    assert.equal((await swap(next, assert.fail)).url, seed)
+    assert.equal((await sql`SELECT * FROM receipts`).length, 1)
   })
 
   test('only the recipient can report a site and quarantine prevents delivery or resubmission', async () => {

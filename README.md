@@ -31,13 +31,17 @@ The build checks JavaScript syntax. The tests run offline with PGlite, the actua
 1. Create a separate Netlify project with [Netlify Database](https://docs.netlify.com/build/data-and-storage/netlify-database/). Link your checkout to it with `npx netlify-cli link`.
 2. Set `OPENROUTER_API_KEY` for the function in Netlify. Keep it out of the browser, Git and untrusted previews. Each live review uses [OpenRouter](https://openrouter.ai/).
 3. For local testing, supply a development key in your shell and run `npx netlify-cli dev`. With the local database running, use `npx netlify-cli database migrations apply` in another terminal to initialize the local schema.
-4. Check the linked project with `npx netlify-cli status` before publishing with `npx netlify-cli deploy --prod`. Netlify applies the migration during deployment. The publish directory is `public/`.
+4. Check the linked project with `npx netlify-cli status`. Install dependencies for the Netlify function’s Linux architecture so the deployment includes the correct [Sharp binaries](https://sharp.pixelplumbing.com/install/#aws-lambda). For a manual Linux x64 deployment from macOS, run `npm ci --os=linux --cpu=x64 --libc=glibc --include=optional` in a separate deployment checkout before `npx netlify-cli deploy --prod`. Netlify applies the migration during deployment. The publish directory is `public/`.
 
 ## What gets reviewed
 
-Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/), checks each redirect, and sends the URL, page excerpts and media descriptions to the model. It rejects adult, abusive, deceptive and unreviewable pages. It rechecks links that have waited more than five minutes.
+Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/), checks each redirect, and sends the URL, page excerpts and media descriptions to GPT-4.1 mini through OpenRouter.
 
-These checks can miss content, especially images, video, JavaScript-rendered pages and sites that change after review. A report quarantines the exact URL.
+With fewer than 12 characters of body text, the server also fetches one foreground image or, if none is present, the HTML body background. The same HTTPS, domain, public IP and redirect checks apply to the image. Downloads are limited to 1 MiB each. The server sends a JPEG thumbnail up to 512 pixels across in the [same review request](https://openrouter.ai/docs/api_reference/overview). Animated GIFs and WebP images contribute up to three frames from the start, middle and end. The original file and its metadata stay out of the model request.
+
+Only a clear PG verdict passes. Unsafe pages and pages with too little evidence receive different messages. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful swap leaves the waiting link in place.
+
+Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. A report quarantines the exact URL.
 
 ## Source guide
 
@@ -47,6 +51,7 @@ These checks can miss content, especially images, video, JavaScript-rendered pag
 | `netlify/functions/swap.mjs` | Handles swaps and reports |
 | `exchange.mjs` | Applies domain rules and coordinates exchanges |
 | `moderation.mjs` | Retrieves and reviews public pages |
+| `visual.mjs` | Validates raster images and samples bounded animation frames |
 | `netlify/database/migrations/` | Postgres tables and atomic swap function |
 | `test/` | Moderation, retry, reporting and concurrency tests |
 | `brand/` | Transparent logo and X header |

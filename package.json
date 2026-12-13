@@ -8,12 +8,13 @@
   },
   "scripts": {
     "test": "node --test",
-    "build": "node --check public/app.js && node --check netlify/functions/swap.mjs && node --check moderation.mjs && node --check exchange.mjs"
+    "build": "node --check public/app.js && node --check netlify/functions/swap.mjs && node --check moderation.mjs && node --check visual.mjs && node --check exchange.mjs"
   },
   "dependencies": {
     "@netlify/database": "2.0.4",
     "htmlparser2": "12.0.0",
-    "ipaddr.js": "2.5.0"
+    "ipaddr.js": "2.5.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.2.17"

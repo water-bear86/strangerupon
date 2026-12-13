@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
+import sharp from 'sharp'
 import { moderate, normalizeUrl, ReviewError } from '../moderation.mjs'
 
 const origin = 'https://museum.org/'
 const html = '<title>An archive</title><p>Explore a hundred years of maps &amp; artwork.</p>'
 const publicIp = { address: '93.184.216.34', family: 4 }
 
-function result(content = '{"approved":true}', finish_reason = 'stop') {
+function result(content = '{"verdict":"pg"}', finish_reason = 'stop') {
   return Response.json({ choices: [{ message: { content }, finish_reason }] })
 }
 
@@ -81,7 +82,12 @@ test('checks redirects and pins the IP while preserving Host and TLS name', asyn
   const [review] = reviews
   assert.equal(review.url, 'https://openrouter.ai/api/v1/chat/completions')
   assert.equal(review.redirect, 'error')
-  assert.equal(review.body.response_format.json_schema.strict, true)
+  assert.equal(calls.length, 3) // Text-rich pages never download images.
+  const { strict, schema } = review.body.response_format.json_schema
+  assert.equal(strict, true)
+  assert.deepEqual(schema.properties.verdict.enum.slice().sort(), ['cant_tell', 'not_pg', 'pg'])
+  assert.deepEqual(schema.required, ['verdict'])
+  assert.equal(schema.additionalProperties, false)
   assert.equal(review.body.model, 'openai/gpt-4.1-mini')
   assert.equal(review.body.provider.require_parameters, true)
   assert.equal(review.body.provider.data_collection, 'deny')
@@ -126,11 +132,15 @@ test('rejects non-pages, blocked content, empty shells and excessive payloads be
 
 test('denials and provider failures never unlock a link or leak raw errors', async () => {
   const { options } = browser()
-  options.fetchModel = async () => result('{"approved":false}')
-  await assert.rejects(moderate(origin, options), { status: 422 })
+  options.fetchModel = async () => result('{"verdict":"not_pg"}')
+  await assert.rejects(moderate(origin, options), { status: 422, message: /didn’t pass review/ })
+  options.fetchModel = async () => result('{"verdict":"cant_tell"}')
+  await assert.rejects(moderate(origin, options), { status: 422, message: /enough/ })
   for (const fail of [
-    () => result('{"approved":true}', 'length'), () => result('{"approved":"true"}'),
-    () => result('{"approved":true,"extra":0}'), () => result('not json'),
+    () => result('{"verdict":"pg"}', 'length'), () => result('{"approved":true}'),
+    () => result('{"verdict":true}'), () => result('{"verdict":"other"}'),
+    () => result('{"verdict":"pg","extra":0}'), () => result('not json'),
+    () => { throw new DOMException('fixture', 'TimeoutError') },
     () => new Response('fixture', { status: 429 }), () => { throw new Error('fixture') }
   ]) {
     await assert.rejects(moderate(origin, { ...options, fetchModel: fail }), error =>
@@ -149,7 +159,7 @@ test('keeps hostile instructions in the untrusted content and sends image and de
   const fetchModel = options.fetchModel
   options.fetchModel = async (...args) => {
     await fetchModel(...args)
-    return result('{"approved":false}')
+    return result('{"verdict":"not_pg"}')
   }
   await assert.rejects(moderate(origin, options), { status: 422 })
   const [system, untrusted] = reviews[0].body.messages
@@ -176,4 +186,151 @@ test('checks URL policy before DNS and limits redirect chains', async () => {
   await assert.rejects(moderate(origin, options), { status: 422 })
   assert.equal(calls.length, 5)
   assert.equal(reviews.length, 0)
+})
+
+const sparse = { body: '<title>red x red truck</title><body background="tiles.gif"><a href="enter.html"><img src="go.gif"></a></body>' }
+const gifHeaders = { 'content-type': 'image/gif' }
+
+test('a sparse page sends the first, middle and last foreground GIF frames for review', async () => {
+  const frames = [0, 50, 100, 150, 200].map(level => Buffer.alloc(100 * 80 * 3, level))
+  const gif = await sharp(Buffer.concat(frames), {
+    raw: { width: 100, height: 400, pageHeight: 80, channels: 3 }
+  }).gif({ delay: [100, 100, 100, 100, 100] }).toBuffer()
+  assert.equal((await sharp(gif).metadata()).pages, 5)
+  const { options, calls, reviews } = browser(sparse, { body: gif, headers: gifHeaders })
+  assert.equal(await moderate(origin, options), origin)
+  assert.deepEqual(calls.map(call => call.path), ['/', '/go.gif'])
+  assert.equal(calls[1].hostname, publicIp.address)
+  assert.equal(calls[1].headers.Authorization, undefined)
+  assert.equal(reviews.length, 1)
+  const [context, ...images] = reviews[0].body.messages[1].content
+  assert.equal(context.type, 'text')
+  assert.equal(JSON.parse(context.text).url, origin)
+  assert.equal(JSON.parse(context.text).title, 'red x red truck')
+  assert.equal(JSON.parse(context.text).text, '')
+  assert.equal(images.length, 3)
+  for (const [index, part] of images.entries()) {
+    assert.equal(part.type, 'image_url')
+    assert.equal(part.image_url.detail, 'low')
+    assert.match(part.image_url.url, /^data:image\/jpeg;base64,/)
+    const image = sharp(Buffer.from(part.image_url.url.split(',')[1], 'base64'))
+    assert.equal((await image.metadata()).format, 'jpeg')
+    assert.ok(Math.abs((await image.stats()).channels[0].mean - index * 100) < 5)
+  }
+})
+
+test('unsafe and inconclusive image reviews have distinct messages and never retry the model', async () => {
+  const body = await sharp({ create: { width: 900, height: 450, channels: 3, background: 'navy' } })
+    .withExif({ IFD0: { Artist: 'private fixture' } }).jpeg().toBuffer()
+  for (const [verdict, message] of [['not_pg', /didn’t pass review/], ['cant_tell', /enough/]]) {
+    const { options, reviews } = browser(sparse, { body, headers: { 'content-type': 'image/jpeg' } })
+    const record = options.fetchModel
+    options.fetchModel = async (...args) => {
+      await record(...args)
+      return result(JSON.stringify({ verdict }))
+    }
+    await assert.rejects(moderate(origin, options), { status: 422, message })
+    assert.equal(reviews.length, 1)
+    const content = reviews[0].body.messages[1].content
+    assert.equal(content.length, 2)
+    const thumb = await sharp(Buffer.from(content[1].image_url.url.split(',')[1], 'base64')).metadata()
+    assert.deepEqual([thumb.width, thumb.height, thumb.exif], [512, 256, undefined])
+  }
+})
+
+test('resolves the background against the final URL and skips hidden images and tracking pixels', async () => {
+  const body = await sharp({ create: { width: 80, height: 80, channels: 3, background: 'orange' } }).png().toBuffer()
+  const { options, calls, reviews } = browser(
+    { status: 301, headers: { location: '/gallery/index.html' } },
+    { body: '<body background="tiles.png"><div hidden><img src="hidden.jpg"></div><img width="1" src="pixel.gif">' },
+    { status: 302, headers: { location: 'https://art.org/art.png' } },
+    { body, headers: { 'content-type': 'image/png' } }
+  )
+  assert.equal(await moderate(origin, options), origin + 'gallery/index.html')
+  assert.deepEqual(calls.map(c => c.path), ['/', '/gallery/index.html', '/gallery/tiles.png', '/art.png'])
+  assert.equal(calls.at(-1).servername, 'art.org')
+  assert.equal(reviews.length, 1)
+})
+
+test('neither metadata alone nor private or non-HTTPS assets unlock a sparse page', async () => {
+  for (const tag of [
+    '<meta property="og:image" content="share.png">', '<img style="display:none" src="hidden.jpg">',
+    '<img src="https://127.0.0.1/x">', '<img src="file:///local.jpg">',
+    '<img src="http://museum.org/old.gif">', '<img src="art.jpg?token=private">'
+  ]) {
+    const { options, calls, reviews } = browser({
+      body: '<meta name="description" content="A long enough description to stand in for a visual review.">' + tag
+    })
+    await assert.rejects(moderate(origin, options), { status: 422, message: /enough/ })
+    assert.equal(calls.length, 1)
+    assert.equal(reviews.length, 0)
+  }
+})
+
+test('the shared deadline interrupts image DNS and a stalled model without late approval', async () => {
+  for (const stage of ['image', 'model']) {
+    const controller = new AbortController()
+    const { options, calls } = browser(stage === 'image' ? sparse : { body: html })
+    options.signal = controller.signal
+    const pending = Promise.withResolvers()
+    let forwarded
+    if (stage === 'image') {
+      options.resolveHost = async () => {
+        if (!calls.length) return [publicIp]
+        controller.abort()
+        return pending.promise
+      }
+    } else {
+      options.fetchModel = async (_, { signal }) => {
+        forwarded = signal
+        controller.abort()
+        return pending.promise
+      }
+    }
+    await assert.rejects(moderate(origin, options), { status: 503 })
+    if (stage === 'model') assert.equal(forwarded.aborted, true)
+    pending.resolve(stage === 'image' ? [publicIp] : result())
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('image redirects obey URL policy and reject internal DNS before connecting', async () => {
+  for (const location of ['https://popular.org/frame', 'https://sneaky.org/frame']) {
+    const { options, calls, reviews } = browser(sparse, { status: 302, headers: { location } })
+    const checked = []
+    options.checkUrl = async url => {
+      checked.push(url)
+      if (url.includes('popular')) throw new ReviewError(422, 'Excluded')
+    }
+    options.resolveHost = async host => [host === 'sneaky.org' ? { address: '127.0.0.1', family: 4 } : publicIp]
+    await assert.rejects(moderate(origin, options), ReviewError)
+    assert.ok(checked.includes(location))
+    assert.deepEqual(calls.map(call => call.path), ['/', '/go.gif'])
+    assert.equal(reviews.length, 0)
+  }
+})
+
+test('sparse pages cannot rely on corrupt, active or oversized images', async () => {
+  const pixel = await sharp({ create: { width: 100, height: 80, channels: 3, background: 'red' } }).gif().toBuffer()
+  const tooLarge = await sharp({ create: { width: 2001, height: 2000, channels: 3, background: 'red' } }).png().toBuffer()
+  const tooMany = await sharp(Buffer.concat(Array.from({ length: 121 }, (_, i) => Buffer.alloc(20 * 20 * 3, i % 2 * 255))), {
+    raw: { width: 20, height: 20 * 121, pageHeight: 20, channels: 3 }
+  }).gif().toBuffer()
+  assert.equal((await sharp(tooMany).metadata()).pages, 121)
+  for (const image of [
+    { body: 'broken', headers: gifHeaders },
+    { body: tooMany, headers: gifHeaders },
+    { body: pixel, headers: { 'content-type': 'image/jpeg' } },
+    { body: tooLarge, headers: { 'content-type': 'image/png' } },
+    { body: pixel, headers: { ...gifHeaders, 'content-encoding': 'gzip' } },
+    { body: pixel, headers: { ...gifHeaders, 'content-disposition': 'attachment' } },
+    { body: '<svg></svg>', headers: { 'content-type': 'image/svg+xml' } },
+    { body: Buffer.concat([pixel, Buffer.alloc(1024 * 1024)]), headers: gifHeaders }
+  ]) {
+    const { options, calls, reviews } = browser(sparse, image)
+    await assert.rejects(moderate(origin, options), { status: 422 })
+    assert.equal(calls.length, 2)
+    assert.equal(reviews.length, 0)
+  }
 })
