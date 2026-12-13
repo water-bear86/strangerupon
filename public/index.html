@@ -29,11 +29,25 @@
         <span>Swap</span>
       </button>
     </form>
+    <section id="receipt" aria-labelledby="question" hidden>
+      <h2 id="question"><span>How was </span><b id="last"></b><span>?</span></h2>
+      <div class="choices" role="group" aria-label="Rate this site">
+        <button type="button" class="vote" value="1" aria-label="Upvote" aria-pressed="false" title="Upvote">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="thumb" d="M7 10H2.5v11H7zm0 0c3-2 4-4 5-8 3-1 4 2 3 5l-.5 2H19a2.5 2.5 0 0 1 2.5 3l-1.7 7a2.6 2.6 0 0 1-2.6 2H11l-4-1"/></svg>
+          <span>+1</span>
+        </button>
+        <span id="score" aria-live="polite" hidden></span>
+        <button type="button" class="vote" value="-1" aria-label="Downvote" aria-pressed="false" title="Downvote">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#thumb" transform="rotate(180 12 12)"/></svg>
+          <span>−1</span>
+        </button>
+      </div>
+      <div class="feedback">
+        <span>Vote to swap again.</span>
+        <button type="button" id="report">Report this site</button>
+      </div>
+    </section>
     <p id="status" role="status" aria-live="polite">Links are checked by AI before you swap.</p>
-    <div id="receipt" hidden>
-      <span id="last"></span>
-      <button id="report">Report this site</button>
-    </div>
     <noscript>Please enable JavaScript to swap websites.</noscript>
   </main>
   <footer>
@@ -54,9 +68,10 @@
     <button id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="about">How it works</h2>
     <p>Paste a public website you love. If it passes review, this tab opens the last stranger’s site. Yours waits for the next person.</p>
+    <p>Use Back to vote on the site you got. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
     <p>Pick something off the beaten path. We skip the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 500</a>, adult material, offensive content and unsafe links.</p>
-    <p>Share only public links. We check the domain with Cloudflare and send the URL and page excerpts to OpenRouter for AI review. Filters can miss things. Use Back to report a site.</p>
-    <p class="fine">One swap at a time. A random browser ID keeps you from getting your own link back. We start the chain with a handpicked site and use another if a link goes bad.</p>
+    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter for AI review. Filters can miss things.</p>
+    <p class="fine">To swap again, vote or report and wait for another stranger to take your link. A random browser ID keeps you from getting your own link back. We use a handpicked site to start the chain or replace a bad link.</p>
   </dialog>
 </body>
 </html>

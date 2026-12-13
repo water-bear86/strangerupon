@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
 import { moderate, normalizeUrl, ReviewError, withinDeadline } from './moderation.mjs'
 import ranking from './top500.json' with { type: 'json' }
+export { visitorHash } from './receipt-request.mjs'
 
 // First 500 entries of Tranco's 2026-12-12 daily top-1m.csv, https://tranco-list.eu/.
 const popular = new Set(ranking)
@@ -43,18 +43,9 @@ export async function checkUrl(url, lookup = fetch, signal) {
   if (data.Status !== 0 || !data.Answer?.some(a => a.type === 1)) throw unavailable()
 }
 
-export function visitorHash(id) {
-  return createHash('sha256').update(id).digest('hex')
-}
-
 export async function report(sql, visitor, requestId) {
-  const rows = await sql`
-    INSERT INTO quarantine (url)
-    SELECT destination FROM receipts
-    WHERE visitor = ${visitor} AND request_id = ${requestId} AND created_at > now() - interval '1 day'
-    ON CONFLICT (url) DO UPDATE SET reported_at = now()
-    RETURNING true AS reported`
-  if (!rows.length) throw new ReviewError(404, 'This swap has expired.')
+  const [{ reported }] = await sql`SELECT report_site(${visitor}, ${requestId}) AS reported`
+  if (!reported) throw new ReviewError(404, 'This swap has expired.')
   return { reported: true }
 }
 
@@ -89,13 +80,26 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
              w.checked_at < now() - interval '5 minutes' AS stale,
              EXISTS (SELECT 1 FROM quarantine WHERE url = w.url) AS flagged,
              EXISTS (SELECT 1 FROM quarantine WHERE url = ${submitted}) AS blocked,
-             r.destination, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported
+             r.destination, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported,
+             p.request_id AS pending_id, p.destination AS pending_url, p.created_at AS pending_at
       FROM waiting w LEFT JOIN receipts r ON r.visitor = ${visitor}
            AND r.request_id = ${requestId} AND r.created_at > now() - interval '1 day'
+      LEFT JOIN receipts p ON p.visitor = ${visitor} AND p.vote IS NULL
+           AND p.created_at > now() - interval '1 day'
       WHERE w.singleton`
     if (state.destination) {
       if (state.reported) throw declined()
       return { url: state.destination }
+    }
+    // An older tab or a lost response may leave the browser without its receipt.
+    // Restore only the hostname and the recipient's own voting credentials.
+    if (state.pending_id) {
+      const error = new ReviewError(409, 'Vote or report your last site before swapping again.')
+      error.receipt = {
+        id: state.pending_id, host: new URL(state.pending_url).hostname,
+        time: new Date(state.pending_at).getTime()
+      }
+      throw error
     }
     if (state.waiting) throw new ReviewError(409, waitingMessage)
     if (state.blocked) throw declined()
@@ -134,6 +138,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       SELECT * FROM exchange_site(${visitor}, ${requestId}, ${incoming}, ${state.revision}, ${backup})`
     switch (result.outcome) {
       case 'ok': return { url: result.destination }
+      case 'vote': // Another tab swapped during review. Re-read its pending receipt.
       case 'retry': continue
       case 'wait': throw new ReviewError(409, waitingMessage)
       case 'duplicate': throw new ReviewError(409, 'Someone just left that very link. Try a different one.')

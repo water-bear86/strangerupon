@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import test, { after, afterEach, before, beforeEach, describe } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { checkDomain, checkUrl, exchange, report, visitorHash } from '../exchange.mjs'
+import { castVote } from '../netlify/functions/vote.mjs'
 import { ReviewError } from '../moderation.mjs'
 import ranking from '../top500.json' with { type: 'json' }
 
@@ -70,8 +71,10 @@ describe('Postgres exchange', () => {
   let seed
 
   before(async () => {
-    const migration = new URL('../netlify/database/migrations/20261213110600_exchange.sql', import.meta.url)
-    await db.exec(await readFile(migration, 'utf8'))
+    const migrations = new URL('../netlify/database/migrations/', import.meta.url)
+    for (const name of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
+      await db.exec(await readFile(new URL(name, migrations), 'utf8'))
+    }
     seed = (await pending()).url
   })
   beforeEach(() => db.exec('BEGIN'))
@@ -79,7 +82,8 @@ describe('Postgres exchange', () => {
   after(() => db.close())
 
   test('each visitor receives the previous approved site and retries do not consume another link', async () => {
-    const first = request('first', a)
+    const visitor = randomUUID()
+    const first = request(visitor, a)
     const checked = []
     const initial = await swap(first, async url => {
       checked.push(url)
@@ -88,11 +92,41 @@ describe('Postgres exchange', () => {
     assert.equal(initial.url, seed)
     assert.ok(checked.includes(seed) && checked.includes(a))
     assert.equal((await swap(first, assert.fail)).url, seed)
-    await assert.rejects(swap(request('first', b), assert.fail), { status: 409 })
+    await assert.rejects(swap(request(visitor, b), assert.fail), { status: 409, message: /Vote/ })
+    const response = await castVote(new Request('https://strangerupon.test/api/vote', {
+      method: 'POST', headers: { origin: 'https://strangerupon.test', 'content-type': 'application/json' },
+      body: JSON.stringify({ visitor, requestId: first.requestId, vote: 1, host: 'forged.org' })
+    }), () => ({ sql }))
+    assert.deepEqual(await response.json(), { host: new URL(seed).hostname, vote: 1, score: '1' })
+    await assert.rejects(swap(request(visitor, b), assert.fail), { status: 409, message: /still waiting/ })
     await assert.rejects(swap(request('second', a)), { status: 409 })
     assert.equal((await swap(request('second', b))).url, a)
     assert.equal((await swap(first, assert.fail)).url, seed)
-    assert.equal((await swap(request('first', c))).url, b)
+    assert.equal((await swap(request(visitor, c))).url, b)
+    assert.equal((await pending()).url, c)
+  })
+
+  test('another tab winning during review restores the outstanding receipt before any further review', async () => {
+    await swap(request('other', a))
+    const winner = request('same', b)
+    const loser = request('same', c)
+    const needsVote = error => {
+      assert.equal(error.status, 409)
+      assert.ok(Number.isFinite(error.receipt.time))
+      assert.deepEqual(error.receipt, { id: winner.requestId, host: 'museum.org', time: error.receipt.time })
+      return true
+    }
+    await assert.rejects(swap(loser, async url => {
+      assert.equal((await swap(winner)).url, a)
+      return url
+    }), needsVote)
+    assert.equal((await pending()).url, b)
+    assert.equal((await swap(winner, assert.fail)).url, a)
+    await swap(request('next', a))
+    await assert.rejects(swap(loser, assert.fail), needsVote)
+    await report(sql, winner.visitor, winner.requestId)
+    const backup = await swap(loser)
+    assert.ok(![a, b, c].includes(backup.url))
     assert.equal((await pending()).url, c)
   })
 
