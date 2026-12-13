@@ -1,0 +1,156 @@
+:root {
+  --ink: #100e0a;
+  --paper: #fff8e6;
+  --orange: #ff551c;
+  --blue: #3154cf;
+  --width: min(1150px, 83vw, 132svh - 200px);
+  color: var(--ink);
+  background: var(--paper);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body, h1, p { margin: 0 }
+body {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+button, input {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  padding: 0;
+}
+button { cursor: pointer; touch-action: manipulation }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
+button:disabled { cursor: wait }
+svg {
+  display: block;
+  width: 1.45em;
+  height: 1.45em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+header { padding: clamp(10px, 2.2vw, 29px) clamp(16px, 3vw, 42px) 0; justify-self: end }
+#help {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  min-height: 44px;
+  font-size: clamp(15px, 1.6vw, 24px);
+  letter-spacing: -.025em;
+}
+#help svg { stroke-width: 1.65 }
+#help:hover, #report:hover, a { color: var(--blue) }
+main {
+  width: var(--width);
+  place-self: center;
+  text-align: center;
+  padding: 4px 0 12px;
+  container-type: inline-size;
+  position: relative;
+}
+h1 img { width: 100%; height: auto; display: block }
+.intro {
+  margin: .35em auto 1.15em;
+  font-size: clamp(18px, 4.05cqw, 44px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -.032em;
+}
+#swap {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  padding: .26em .28em .26em 1em;
+  border-radius: .72em;
+  background: white;
+  border: 2px solid var(--ink);
+  box-shadow: 0 .16em 0 var(--ink);
+  font-size: clamp(18px, 3.8cqw, 40px);
+  transition: box-shadow .15s ease;
+}
+#swap:focus-within { box-shadow: 0 .16em 0 var(--ink), 0 0 0 5px #5279ff47 }
+#swap .link { width: 1.15em; stroke-width: 2.2 }
+input { flex: 1; width: 100%; min-width: 0; letter-spacing: -.027em; outline: none; height: 2em }
+input::placeholder { color: #696866; opacity: 1 }
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .48em;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  padding: 0 .9em;
+  background: var(--orange);
+  border-radius: .56em;
+  min-height: max(46px, 2.08em);
+  transition: background .15s, transform .15s;
+}
+.action svg { width: 1.26em; height: 1.26em }
+.action:enabled:hover { background: #ff6b36; transform: translateY(-1px) }
+.action:enabled:active { transform: translateY(2px) }
+#swap[aria-busy=true] .action svg { animation: turn .9s ease-in-out infinite }
+@keyframes turn { to { transform: rotate(180deg) } }
+#status, #receipt { font-size: clamp(14px, 2.68cqw, 25px); line-height: 1.4; letter-spacing: -.022em }
+#status { margin: 1em auto 0; text-wrap: balance; min-height: 1.4em }
+#status.error { color: #a12813 }
+#receipt { margin-top: 1em; overflow-wrap: anywhere }
+#report { text-decoration: underline; text-underline-offset: .2em; margin-left: .35em; min-height: 40px }
+footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(24px, 2.5vw, 36px);
+  padding: 0 16px max(12px, 2svh, env(safe-area-inset-bottom));
+  font-size: clamp(15px, 1.15vw, 18px);
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  letter-spacing: -.02em;
+}
+footer a:hover, footer a:focus-visible { color: var(--blue); text-decoration: underline; text-underline-offset: .2em }
+footer svg { width: 1.1em; height: 1.1em; fill: currentColor; stroke: none }
+dialog {
+  background: var(--paper);
+  color: var(--ink);
+  width: min(90vw, 460px);
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 5px 0;
+  padding: clamp(23px, 5vw, 36px);
+}
+dialog::backdrop { background: rgba(30, 21, 8, .35) }
+dialog h2 { margin: 0 32px .5em 0; font: bold 32px/1.1 Georgia, serif; letter-spacing: -.04em }
+dialog p { margin-top: 1em; line-height: 1.42; font-size: 17px; letter-spacing: -.015em }
+dialog .fine { font-size: 14px; color: #4c4941 }
+#close { position: absolute; top: 14px; right: 14px; padding: 10px }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+@media (max-width: 600px) {
+  :root { --width: calc(100vw - 36px) }
+  .intro { font-size: 5.23cqw; margin: .75em auto 1.45em; line-height: 1.3 }
+  #swap { padding-left: .7em; gap: .4em; border-radius: 15px }
+  .action { padding: 0 .76em; gap: .35em }
+  #status, #receipt { font-size: clamp(14px, 4cqw, 17px) }
+}
+@media (max-height: 530px) and (min-width: 601px) {
+  :root { --width: min(52vw, 88svh, 440px) }
+  body { grid-template-rows: 1fr auto }
+  header { position: absolute; right: 0; padding: 5px 12px }
+  footer { padding-bottom: 4px }
+  .intro { margin-bottom: .8em }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, #swap[aria-busy=true] .action svg { animation: none; transition: none }
+}
