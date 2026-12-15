@@ -267,6 +267,41 @@ test('neither metadata alone nor private or non-HTTPS assets unlock a sparse pag
   }
 })
 
+test('a stalled page or image exhausts only its own read budget', async t => {
+  let read
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => read.signal)
+  for (const stage of ['page', 'image']) {
+    read = new AbortController()
+    const shared = new AbortController()
+    const { options, calls, reviews } = browser(sparse)
+    options.signal = shared.signal
+    options.resolveHost = async () => {
+      if (stage === 'image' && !calls.length) return [publicIp]
+      read.abort()
+      return new Promise(() => {})
+    }
+    await assert.rejects(moderate(origin, options), { status: 422, message: /couldn’t read/ })
+    assert.equal(shared.signal.aborted, false)
+    assert.equal(calls.length, stage === 'image' ? 1 : 0)
+    assert.equal(reviews.length, 0)
+  }
+  assert.deepEqual(timeout.mock.calls.map(call => call.arguments[0]), [7000, 7000])
+})
+
+test('a filter outage or model timeout still stops the entire swap', async t => {
+  const { options } = browser()
+  const checkUrl = async () => { throw new ReviewError(503, 'Filter unavailable') }
+  await assert.rejects(moderate(origin, { ...options, checkUrl }), { status: 503 })
+
+  const model = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', ms => ms === 9000 ? model.signal : new AbortController().signal)
+  options.fetchModel = async () => {
+    model.abort()
+    return new Promise(() => {})
+  }
+  await assert.rejects(moderate(origin, options), { status: 503 })
+})
+
 test('the shared deadline interrupts image DNS and a stalled model without late approval', async () => {
   for (const stage of ['image', 'model']) {
     const controller = new AbortController()

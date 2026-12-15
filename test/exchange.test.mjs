@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
 import test, { after, afterEach, before, beforeEach, describe } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { checkDomain, checkUrl, exchange, report, visitorHash } from '../exchange.mjs'
 import { castVote } from '../netlify/functions/vote.mjs'
-import { ReviewError } from '../moderation.mjs'
+import { moderate, ReviewError } from '../moderation.mjs'
 import ranking from '../top500.json' with { type: 'json' }
 
 test('excludes all 500 domains and their subdomains on label boundaries', () => {
@@ -16,7 +17,15 @@ test('excludes all 500 domains and their subdomains on label boundaries', () => 
   }
   checkDomain('https://notgoogle.com/')
   checkDomain('https://google.com.museum.org/')
-  assert.throws(() => checkDomain('https://strangerupon.netlify.app/'), { status: 422 })
+})
+
+test('excludes the site, its subdomains and Netlify aliases on label boundaries', () => {
+  for (const host of [
+    'strangerupon.online', 'www.strangerupon.online', 'a.b.STRANGERUPON.online.',
+    'strangerupon.netlify.app', 'deploy-preview-1--strangerupon.netlify.app'
+  ]) assert.throws(() => checkDomain('https://' + host + '/path'), { status: 422 })
+  checkDomain('https://notstrangerupon.online/')
+  checkDomain('https://strangerupon.online.museum.org/')
 })
 
 test('family DNS rejects blocked domains and fails closed if filtering is unavailable', async () => {
@@ -106,6 +115,29 @@ describe('Postgres exchange', () => {
     assert.equal((await pending()).url, c)
   })
 
+  test('a lost response can be recovered without resubmitting a URL or consuming a second link', async () => {
+    const first = request('first', a)
+    const recover = { ...first, url: null }
+    await assert.rejects(swap(recover, assert.fail), { status: 404 })
+    const { url } = await swap(first)
+    const before = await pending()
+    const result = await swap(recover, assert.fail)
+    assert.equal(result.url, url)
+    assert.ok(Number.isFinite(result.time))
+    assert.deepEqual(await swap(recover, assert.fail), result)
+    await assert.rejects(swap({ ...recover, visitor: visitorHash('second') }, assert.fail), { status: 404 })
+    await assert.rejects(swap({ ...recover, requestId: randomUUID() }, assert.fail), { status: 404 })
+    await sql`INSERT INTO quarantine (url) VALUES (${url})`
+    await assert.rejects(swap(recover, assert.fail), { status: 404 })
+    await sql`DELETE FROM quarantine WHERE url = ${url}`
+    await sql`SELECT * FROM vote_site(${first.visitor}, ${first.requestId}, 1::smallint)`
+    await assert.rejects(swap(recover, assert.fail), { status: 404 })
+    await sql`UPDATE receipts SET vote = NULL, created_at = now() - interval '1 day'`
+    await assert.rejects(swap(recover, assert.fail), { status: 404 })
+    assert.deepEqual(await pending(), before)
+    assert.equal((await sql`SELECT * FROM receipts`).length, 1)
+  })
+
   test('another tab winning during review restores the outstanding receipt before any further review', async () => {
     await swap(request('other', a))
     const winner = request('same', b)
@@ -186,6 +218,32 @@ describe('Postgres exchange', () => {
     })
     assert.ok(![a, b, c].includes(result.url))
     assert.ok(checked.includes(result.url))
+    assert.equal((await pending()).url, b)
+  })
+
+  test('a stalled waiting page uses a reviewed backup within the shared swap deadline', async t => {
+    await swap(request('first', a))
+    await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
+    const pageDeadline = new AbortController()
+    const timeout = AbortSignal.timeout
+    t.mock.method(AbortSignal, 'timeout', ms => ms === 7000 ? pageDeadline.signal : timeout(ms))
+    const reviewed = []
+    const result = await swap(request('second', b), async (url, { signal }) => {
+      reviewed.push(url)
+      if (url !== a) return url
+      return moderate(url, {
+        apiKey: 'fixture', signal, checkUrl: checkDomain, fetchModel: assert.fail,
+        resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+        request() {
+          // No response arrives before the per-page timer expires.
+          pageDeadline.abort(new DOMException('Page timeout', 'TimeoutError'))
+          return new EventEmitter()
+        }
+      })
+    })
+    assert.equal(pageDeadline.signal.aborted, true)
+    assert.deepEqual(reviewed, [b, a, result.url])
+    assert.ok(![a, b].includes(result.url))
     assert.equal((await pending()).url, b)
   })
 

@@ -18,11 +18,12 @@ let expiryTimer
 function storage(name, value) {
   if (value !== undefined) session.set(name, value)
   try {
+    const store = name === 'su-pending' ? sessionStorage : localStorage
     if (value !== undefined) {
-      localStorage.setItem(name, value)
+      store.setItem(name, value)
       return value
     }
-    return localStorage.getItem(name)
+    return store.getItem(name)
   } catch {
     return session.get(name)
   }
@@ -60,6 +61,7 @@ function showReceipt() {
   receipt.classList.toggle('voted', voted)
   document.querySelector('main').classList.toggle('voting', !!last && !voted)
   message(last ? '' : initialMessage)
+  offerRecovery()
   if (!last) return
 
   document.querySelector('#last').textContent = last.host
@@ -81,8 +83,9 @@ async function post(route, body) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, referrerPolicy: 'strict-origin',
     body: JSON.stringify({ visitor, ...body }), signal: AbortSignal.timeout(50000)
   })
-  if (response.status === 429) throw new Error('Too many tries. Give it a minute and try again.')
-  const data = await response.json()
+  const data = response.status === 429
+    ? { error: 'Too many tries. Give it a minute and try again.' }
+    : await response.json()
   if (!response.ok) {
     const error = new Error(data.error || 'Please try again.')
     error.status = response.status
@@ -97,6 +100,25 @@ function showError(error) {
   message(messageText, true)
 }
 
+// Keep only a request ID across reloads. A retry never needs to save the
+// submitted URL or automatically navigate away on page load.
+function clearPending(id) {
+  if (storage('su-pending') === id) storage('su-pending', '')
+}
+
+function offerRecovery() {
+  const id = storage('su-pending')
+  if (!id) return
+  const open = document.createElement('button')
+  open.type = 'button'
+  open.textContent = 'Recover my swap'
+  open.style.textDecoration = 'underline'
+  open.addEventListener('click', () => {
+    if (!busy) sendSwap({ requestId: id, url: null })
+  })
+  statusLine.replaceChildren('Missed your swap? ', open)
+}
+
 form.addEventListener('submit', async event => {
   event.preventDefault()
   if (busy || (last && !last.vote)) return
@@ -107,13 +129,19 @@ form.addEventListener('submit', async event => {
     return
   }
   if (url !== pending?.url) pending = { url, requestId: crypto.randomUUID() }
+  storage('su-pending', pending.requestId)
+  await sendSwap(pending)
+})
+
+async function sendSwap(request) {
   setBusy(true, true)
-  message('Checking your website…')
+  message(request.url === null ? 'Looking for your swap…' : 'Checking your website…')
   try {
-    const data = await post('swap', pending)
+    const data = await post('swap', request)
     const destination = new URL(data.url)
     if (destination.protocol !== 'https:') throw new Error('We couldn’t open that website.')
-    storage('su-last', JSON.stringify({ id: pending.requestId, host: destination.hostname, time: Date.now() }))
+    storage('su-last', JSON.stringify({ id: request.requestId, host: destination.hostname, time: data.time ?? Date.now() }))
+    clearPending(request.requestId)
     pending = null
     input.value = ''
     message('Opening ' + destination.hostname + '… Use Back to vote.')
@@ -121,15 +149,20 @@ form.addEventListener('submit', async event => {
   } catch (error) {
     setBusy(false)
     if (error.status === 409 && error.receipt) {
+      storage('su-pending', error.receipt.id)
       saveReceipt(error.receipt)
-      votes[0].focus()
+      statusLine.querySelector('button')?.focus()
       return
     }
     showError(error)
-    input.focus()
-    input.select()
+    if (!error.status) offerRecovery()
+    else if (request.url !== null || error.status === 404) clearPending(request.requestId)
+    if (request.url !== null) {
+      input.focus()
+      input.select()
+    }
   }
-})
+}
 
 async function rateSite(vote) {
   if (busy || !last || (vote && vote === last.vote)) return
@@ -138,6 +171,7 @@ async function rateSite(vote) {
   message(vote ? 'Saving your vote…' : 'Sending report…')
   try {
     const result = await post(vote ? 'vote' : 'report', { requestId: current.id, vote })
+    clearPending(current.id)
     // A different tab may have already received another site.
     if (readReceipt()?.id !== current.id) return showReceipt()
     if (vote) {
@@ -147,7 +181,10 @@ async function rateSite(vote) {
       message('Thanks. We’ve blocked that link.')
     }
   } catch (error) {
-    if (error.status === 404 && readReceipt()?.id === current.id) saveReceipt(null)
+    if (error.status === 404 && readReceipt()?.id === current.id) {
+      clearPending(current.id)
+      saveReceipt(null)
+    }
     showError(error)
   } finally {
     setBusy(false)

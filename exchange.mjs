@@ -10,8 +10,9 @@ const unavailable = () => new ReviewError(503, 'We couldn’t check that website
 const declined = () => new ReviewError(422, 'That site didn’t pass review. Try another website.')
 
 export function checkDomain(url) {
-  const host = new URL(url).hostname
-  if (host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) throw declined()
+  const host = new URL(url).hostname.replace(/\.$/, '')
+  if (host === 'strangerupon.online' || host.endsWith('.strangerupon.online') ||
+      host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) throw declined()
   const parts = host.split('.')
   for (let i = 0; i < parts.length - 1; i++) {
     if (popular.has(parts.slice(i).join('.'))) {
@@ -70,6 +71,18 @@ export async function exchange(sql, { visitor, requestId, url, apiKey, signal: c
 }
 
 async function swap(sql, { visitor, requestId, url }, inspect, signal) {
+  // A browser that lost the response can recover only its own outstanding
+  // handoff. This path cannot submit a new link, even if the receipt expired.
+  if (url === null) {
+    const [receipt] = await sql`
+      SELECT destination, created_at FROM receipts r
+      WHERE visitor = ${visitor} AND request_id = ${requestId} AND vote IS NULL
+        AND created_at > now() - interval '1 day'
+        AND NOT EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination)`
+    if (!receipt) throw new ReviewError(404, 'No open swap found. Try submitting your link again.')
+    checkDomain(receipt.destination)
+    return { url: receipt.destination, time: new Date(receipt.created_at).getTime() }
+  }
   const submitted = normalizeUrl(url)
   checkDomain(submitted)
   let incoming
@@ -89,6 +102,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       WHERE w.singleton`
     if (state.destination) {
       if (state.reported) throw declined()
+      checkDomain(state.destination)
       return { url: state.destination }
     }
     // An older tab or a lost response may leave the browser without its receipt.

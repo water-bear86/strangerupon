@@ -260,10 +260,13 @@ export async function moderate(input, options = {}) {
   if (!options.apiKey) throw unavailable()
   const deadline = ms => options.signal
     ? AbortSignal.any([options.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms)
+  const readSignal = deadline(7000)
   let evidence
   try {
-    evidence = await withinDeadline(deadline(7000), signal => readPage(url, options, signal))
+    evidence = await withinDeadline(readSignal, signal => readPage(url, options, signal))
   } catch (error) {
+    // Only a site-specific timeout permits a reviewed backup. A shared abort stops the swap.
+    if (readSignal.aborted && !options.signal?.aborted) throw unreadable()
     throw error instanceof ReviewError ? error : unreadable()
   }
   let verdict
