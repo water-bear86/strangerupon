@@ -45,6 +45,10 @@ twq('config','rltx9');
   <main>
     <h1><img src="/strangerupon.webp" alt="StrangerUpon" width="1983" height="793" fetchpriority="high"></h1>
     <p class="intro">Leave a website for the next stranger.<br>Get one from the stranger before you.</p>
+    <div id="next" hidden>
+      <button type="button" id="elsewhere" class="action">Take me somewhere else <span aria-hidden="true">→</span></button>
+      <button type="button" id="another" aria-controls="swap">Swap another link</button>
+    </div>
     <form id="swap">
       <label for="url" class="sr-only">Website to leave for the next stranger</label>
       <svg class="link" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.8a4.6 4.6 0 0 0 6.6.2l3.9-3.9a4.7 4.7 0 0 0-6.6-6.6l-2.3 2.3M14 10.2a4.6 4.6 0 0 0-6.6-.2l-3.9 3.9a4.7 4.7 0 0 0 6.6 6.6l2.3-2.3"/></svg>
@@ -68,7 +72,7 @@ twq('config','rltx9');
         </button>
       </div>
       <div class="feedback">
-        <span>Vote to swap again.</span>
+        <span>Vote to keep exploring.</span>
         <button type="button" id="report">Report this site</button>
       </div>
     </section>
@@ -92,8 +96,10 @@ twq('config','rltx9');
   <dialog aria-labelledby="about">
     <button id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="about">How it works</h2>
-    <p>Paste a public website you love. If it passes review, this tab opens the last stranger’s site. Yours waits for the next person.</p>
-    <p>Use Back to vote on the site you got. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
+    <p>No account needed. Paste a public website you love. If it passes review, this tab opens the last stranger’s site. Yours waits for the next person.</p>
+    <p>Use Back to vote. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
+    <p>After either vote, tap <strong>Take me somewhere else</strong> to visit a site another stranger liked. Keep voting to explore until you’ve seen all the picks. Your link keeps its place while you explore.</p>
+    <p>Upvoted links can stay in the collection. We recheck each new pick before opening it.</p>
     <p>Share something people can read, play or use right away. We skip sales pitches, app promotions, sign-up walls, the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 500</a> and unsafe, adult or offensive content.</p>
     <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter for AI review. Filters can miss things.</p>
     <p class="fine">To swap again, vote or report and wait for another stranger to take your link. A random browser ID keeps you from getting your own link back. We use a handpicked site to start the chain or replace a bad link.</p>

@@ -56,7 +56,11 @@ export async function report(sql, visitor, requestId) {
   return { reported: true }
 }
 
-export async function exchange(sql, { visitor, requestId, url, apiKey, signal: caller }, review = moderate) {
+export function exchange(sql, data, review = moderate) {
+  return withReviews(data, review, (inspect, signal) => swap(sql, data, inspect, signal))
+}
+
+async function withReviews({ apiKey, signal: caller }, review, run) {
   const budget = new AbortController()
   const signal = caller ? AbortSignal.any([caller, budget.signal]) : budget.signal
   const options = {
@@ -70,7 +74,7 @@ export async function exchange(sql, { visitor, requestId, url, apiKey, signal: c
   const inspect = site => withinDeadline(signal, () => review(site, options))
 
   try {
-    return await swap(sql, { visitor, requestId, url }, inspect, signal)
+    return await run(inspect, signal)
   } finally {
     clearTimeout(timer)
   }
@@ -85,6 +89,45 @@ async function canHandOff(site, inspect) {
     if (error.status === 503) throw unavailable()
     return false
   }
+}
+
+// The last voted receipt doubles as the retry key. The server chooses every
+// destination and never takes a link from the live exchange for a discovery.
+export function elsewhere(sql, data, review = moderate) {
+  const { visitor, requestId } = data
+  const options = reviewed => sql`
+    SELECT * FROM next_discovery(${visitor}, ${requestId}, ${reviewed})`
+
+  return withReviews(data, review, async (inspect, signal) => {
+    const rows = await options(null)
+    if (!rows.length) return { empty: true }
+    if (rows[0].outcome !== 'candidate') return discoveryResult(rows[0])
+
+    // Request one extra row to distinguish an exhausted collection from a
+    // partial search. A single tap can trigger at most two paid reviews.
+    for (const row of rows.slice(0, 2)) {
+      if (!(await canHandOff(row.pick_url, inspect))) continue
+      if (signal.aborted) throw unavailable()
+      const [claimed] = await options(row.pick_url)
+      if (claimed) return discoveryResult(claimed)
+    }
+    if (rows.length > 2) throw new ReviewError(503, 'Those picks didn’t check out. Try again.')
+    return { empty: true }
+  })
+}
+
+function discoveryResult({ outcome, pick_id: id, pick_url: url, issued_at: created }) {
+  if (outcome === 'expired') throw new ReviewError(404, 'This vote has expired. Swap a new link.')
+  if (outcome === 'stale') throw new ReviewError(409, 'Use your latest vote or swap a new link.')
+  const time = new Date(created).getTime()
+  if (outcome === 'pending') {
+    const error = blockedReceipt(409)
+    error.receipt = { id, host: new URL(url).hostname, time }
+    throw error
+  }
+  if (outcome !== 'ok') throw unavailable()
+  checkDomain(url)
+  return { id, url, time }
 }
 
 async function swap(sql, { visitor, requestId, url }, inspect, signal) {

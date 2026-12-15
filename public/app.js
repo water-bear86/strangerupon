@@ -8,6 +8,9 @@ const receipt = document.querySelector('#receipt')
 const votes = receipt.querySelectorAll('.vote')
 const score = document.querySelector('#score')
 const reportButton = document.querySelector('#report')
+const next = document.querySelector('#next')
+const elsewhere = document.querySelector('#elsewhere')
+const another = document.querySelector('#another')
 const session = new Map()
 let pending = null
 let busy = false
@@ -43,6 +46,8 @@ function setBusy(value, swapping = false) {
   input.readOnly = value
   button.disabled = value
   reportButton.disabled = value
+  elsewhere.disabled = value
+  another.disabled = value
   for (const vote of votes) vote.disabled = value
   form.setAttribute('aria-busy', String(value && swapping))
 }
@@ -62,7 +67,9 @@ function showReceipt() {
   const voted = last?.vote === 1 || last?.vote === -1
   receipt.hidden = !last
   receipt.classList.toggle('voted', voted)
-  document.querySelector('main').classList.toggle('voting', !!last && !voted)
+  next.hidden = !voted
+  form.hidden = !!last && (!voted || !input.value.trim())
+  another.hidden = !form.hidden
   message(last ? '' : initialMessage)
   offerRecovery()
   if (!last) return
@@ -122,6 +129,25 @@ function offerRecovery() {
   statusLine.replaceChildren('Missed your swap? ', open)
 }
 
+function restorePending(error) {
+  if (error.status !== 409 || !error.receipt) return false
+  storage('su-pending', error.receipt.id)
+  saveReceipt(error.receipt)
+  statusLine.querySelector('button')?.focus()
+  return true
+}
+
+function openSite(id, data) {
+  const destination = new URL(data.url)
+  if (destination.protocol !== 'https:') throw new Error('We couldn’t open that website.')
+  storage('su-last', JSON.stringify({ id, host: destination.hostname, time: data.time ?? Date.now() }))
+  clearPending(id)
+  pending = null
+  input.value = ''
+  message('Opening ' + destination.hostname + '… Use Back to vote.')
+  window.location.assign(destination.href)
+}
+
 form.addEventListener('submit', async event => {
   event.preventDefault()
   if (busy || (last && !last.vote)) return
@@ -141,25 +167,13 @@ form.addEventListener('submit', async event => {
 
 async function sendSwap(request) {
   setBusy(true, true)
-  message(request.url === null ? 'Looking for your swap…' : 'Checking your website…')
+  message(request.url === null ? 'Looking for your swap…' : 'Checking your website… Use Back to vote and keep exploring.')
   try {
     const data = await post('swap', request)
-    const destination = new URL(data.url)
-    if (destination.protocol !== 'https:') throw new Error('We couldn’t open that website.')
-    storage('su-last', JSON.stringify({ id: request.requestId, host: destination.hostname, time: data.time ?? Date.now() }))
-    clearPending(request.requestId)
-    pending = null
-    input.value = ''
-    message('Opening ' + destination.hostname + '… Use Back to vote.')
-    window.location.assign(destination.href)
+    openSite(request.requestId, data)
   } catch (error) {
     setBusy(false)
-    if (error.status === 409 && error.receipt) {
-      storage('su-pending', error.receipt.id)
-      saveReceipt(error.receipt)
-      statusLine.querySelector('button')?.focus()
-      return
-    }
+    if (restorePending(error)) return
     showError(error)
     if (!error.status) offerRecovery()
     else if (request.url !== null || error.status === 404) clearPending(request.requestId)
@@ -169,6 +183,47 @@ async function sendSwap(request) {
     }
   }
 }
+
+another.addEventListener('click', () => {
+  another.hidden = true
+  form.hidden = false
+  input.focus()
+})
+
+elsewhere.addEventListener('click', async () => {
+  if (busy || !last?.vote) return
+  // The voted receipt is also the retry key. Never submit a new swap for a pick.
+  const parentId = last.id
+  setBusy(true)
+  message('Checking another stranger’s pick… Use Back to vote again.')
+  try {
+    const data = await post('elsewhere', { requestId: parentId })
+    if (readReceipt()?.id !== parentId) {
+      setBusy(false)
+      return showReceipt()
+    }
+    if (data.empty) {
+      setBusy(false)
+      next.hidden = true
+      form.hidden = false
+      message('You’ve seen all the current picks.')
+      return
+    }
+    if (typeof data.id !== 'string' || !data.id || !Number.isFinite(data.time)) {
+      throw new Error('We couldn’t open that website.')
+    }
+    openSite(data.id, data)
+  } catch (error) {
+    setBusy(false)
+    if (readReceipt()?.id !== parentId) return showReceipt()
+    if (restorePending(error)) return
+    if (error.status === 404 || error.status === 409) {
+      next.hidden = true
+      form.hidden = false
+    }
+    showError(error)
+  }
+})
 
 async function rateSite(vote) {
   if (busy || !last || (vote && vote === last.vote)) return
@@ -195,6 +250,7 @@ async function rateSite(vote) {
   } finally {
     setBusy(false)
   }
+  if (vote && !current.vote && current.id === last?.id && last.vote) elsewhere.focus()
 }
 
 for (const vote of votes) vote.addEventListener('click', () => rateSite(Number(vote.value)))

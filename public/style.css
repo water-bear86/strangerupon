@@ -47,7 +47,7 @@ header { padding: clamp(10px, 2.2vw, 29px) clamp(16px, 3vw, 42px) 0; justify-sel
   letter-spacing: -.025em;
 }
 #help svg { stroke-width: 1.65 }
-#help:hover, #report:hover, a { color: var(--blue) }
+#help:hover, #report:hover, #another:hover, a { color: var(--blue) }
 main {
   width: var(--width);
   place-self: center;
@@ -96,11 +96,21 @@ input::placeholder { color: #696866; opacity: 1 }
 .action svg { width: 1.26em; height: 1.26em }
 .action:enabled:hover { background: #ff6b36; transform: translateY(-1px) }
 .action:enabled:active { transform: translateY(2px) }
+#elsewhere {
+  margin: .85em auto .2em;
+  max-width: 100%;
+  min-height: max(50px, 2.3em);
+  font-size: clamp(16px, 4.2cqw, 35px);
+  border: 2px solid var(--ink);
+  box-shadow: 0 .14em var(--ink);
+}
+#elsewhere span { font-size: 1.3em }
+#next:has(#another[hidden]) { margin-bottom: 1.25em }
 #swap[aria-busy=true] .action svg { animation: turn .9s ease-in-out infinite }
 @keyframes turn { to { transform: rotate(180deg) } }
 #status, #receipt { font-size: clamp(14px, 2.68cqw, 25px); line-height: 1.4; letter-spacing: -.022em }
 #status { margin: 1em auto 0; text-wrap: balance; min-height: 1.4em }
-#status:empty, main.voting .intro, main.voting #swap { display: none }
+#status:empty, main:has(#receipt:not([hidden])) .intro, #swap[hidden] { display: none }
 #status.error { color: #a12813 }
 #question {
   margin: .52em 0 .8em;
@@ -136,7 +146,8 @@ input::placeholder { color: #696866; opacity: 1 }
 .vote:enabled:hover { filter: brightness(1.12) }
 .vote:enabled:active { transform: translateY(2px); box-shadow: none }
 .feedback { margin-top: .75em }
-#report { text-decoration: underline; text-underline-offset: .2em; min-height: 44px }
+#report, #another { text-decoration: underline; text-underline-offset: .2em; min-height: 44px }
+#another { font-size: clamp(15px, 2.3cqw, 20px) }
 #receipt.voted {
   flex-wrap: wrap;
   gap: 0 .85em;
@@ -247,7 +258,7 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   #receipt.voted { margin-top: .45em }
 }
 @media (max-height: 350px) and (min-width: 500px) {
-  main:has(.voted) .intro { display: none }
+  #elsewhere { margin-top: .4em }
   main:has(.voted) #swap { margin-top: .65em }
 }
 @media (prefers-reduced-motion: reduce) {

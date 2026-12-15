@@ -8,15 +8,19 @@ Leave a website for the next stranger. Get one from the stranger before you.
 
 ## How it works
 
-Paste a public HTTPS link. Once it passes review, your tab opens the site the last stranger left. Your link waits for the next person. Use Back to vote on the site you received or report an unsafe link. To swap again, clear your last swap and wait for another visitor to take your link.
+No account is needed. Paste a public HTTPS link. Once it passes review, your tab opens the site the last stranger left. Your link waits for the next person. Use Back to vote on the site you received or report an unsafe link.
+
+After either vote, choose **Take me somewhere else →** for a site another stranger liked. Each new pick gets its own vote. You can keep exploring while your submission waits. To make another direct swap, choose **Swap another link** once another visitor has taken yours.
 
 Each swap gives you one vote. A thumbs up adds one point to the hostname’s score, and a thumbs down subtracts one. The score appears after you vote. Switching sides changes it by two points. Reporting a site removes your vote and quarantines that exact URL. Scores never change the order of swaps.
 
-The browser shows your most recent swap for up to 24 hours. When the receipt expires, the vote requirement ends and the hostname keeps its net score. The footer counter records fresh homepage loads, including refreshes, in a separate shared total.
+The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires. The ticker starts at 1,000 and adds the shared homepage load count, including refreshes. Its tooltip shows both numbers.
 
 There’s one waiting link. A Postgres transaction exchanges it only if the review still applies to the current link. If two people submit at once, the second swap checks the new link. Retrying a completed request returns its original destination for up to a day unless someone has reported it.
 
 A random browser ID helps prevent you from getting your own link back. The server stores a hash of that ID. Clearing browser storage resets it. The first swap starts with a handpicked site, and a reviewed backup can replace a reported or unavailable link.
+
+The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Reports block the exact link. Recommendations skip the waiting link and use the last 24 hours of receipts to avoid recently seen hosts and hosts submitted since this feature launched. Each tap checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
 
 ## Run the tests
 
@@ -54,6 +58,7 @@ Sampling can miss other images, animation frames, video, JavaScript-rendered con
 | `public/` | Browser interface, artwork and swap form |
 | `netlify/functions/swap.mjs` | Handles swaps and reports |
 | `netlify/functions/vote.mjs` | Records a vote and returns the hostname’s net score |
+| `netlify/functions/elsewhere.mjs` | Offers another reviewed pick after a vote |
 | `netlify/functions/hits.mjs` | Increments the page counter |
 | `receipt-request.mjs` | Checks requests and hashes browser IDs |
 | `exchange.mjs` | Applies domain rules and coordinates exchanges |
