@@ -8,7 +8,7 @@ const origin = 'https://museum.org/'
 const html = '<title>An archive</title><p>Explore a hundred years of maps &amp; artwork.</p>'
 const publicIp = { address: '93.184.216.34', family: 4 }
 
-function result(content = '{"verdict":"pg","reason":"none"}', finish_reason = 'stop') {
+function result(content = '{"activity":"other_public_content","verdict":"pg","reason":"none"}', finish_reason = 'stop') {
   return Response.json({ choices: [{ message: { content }, finish_reason }] })
 }
 
@@ -86,7 +86,8 @@ test('checks redirects and pins the IP while preserving Host and TLS name', asyn
   const { strict, schema } = review.body.response_format.json_schema
   assert.equal(strict, true)
   assert.deepEqual(schema.properties.verdict.enum.slice().sort(), ['cant_tell', 'not_pg', 'pg'])
-  assert.deepEqual(schema.required, ['verdict', 'reason'])
+  assert.deepEqual(schema.required, ['activity', 'verdict', 'reason'])
+  assert.ok(schema.properties.activity.enum.includes('public_community'))
   assert.ok(schema.properties.reason.enum.includes('promotion'))
   assert.equal(schema.additionalProperties, false)
   assert.equal(review.body.model, 'openai/gpt-4.1-mini')
@@ -160,6 +161,58 @@ test('optional store links and paid features on useful pages still get a single 
   assert.equal(JSON.parse(content.content).appStoreLinks, 1)
 })
 
+const shirts = ['Blue shirt', 'Red shirt'].map((alt, i) =>
+  Array.from({ length: 5 }, (_, n) => `<img src="/${i}-${n}.jpg" alt="${alt}">`).join('')
+).join('') + '<img src="/1-0.jpg?size=small">'
+
+test('a public gallery with a merch section gets a representative review without running its scripts', async () => {
+  const body = '<nav>Catalog Cart</nav><main><h1>Community pet photos</h1><p>Sign in to post a pet.</p>' +
+    '<a href="#board"><b>See the pets</b></a><a href="#missing">Broken link</a>' +
+    '<a href="#hidden">Another link</a><div id="hidden" hidden></div>' +
+    '<section id="board"><button>Newest</button><button>Most votes</button><div rv-if="empty"><b>No posts found</b>' +
+    '<span hidden>Hidden</span><script>doSomething()</script></div><p>More photos</p>' +
+    '</section><h2>Shop shirts</h2>' + shirts + '<img src="/cat.jpg" alt="Ginger cat"></main><footer>Subscribe</footer>'
+  const { options, calls, reviews } = browser({ body })
+  const record = options.fetchModel
+  options.fetchModel = async (...args) => {
+    await record(...args)
+    return result('{"activity":"public_community","verdict":"pg","reason":"none"}')
+  }
+  assert.equal(await moderate(origin, options), origin)
+  assert.equal(calls.length, 1)
+  assert.equal(reviews.length, 1)
+  const [system, content] = reviews[0].body.messages
+  const page = JSON.parse(content.content)
+  assert.match(system.content, /public community gallery/)
+  assert.match(system.content, /posting requires login/)
+  assert.match(system.content, /conditional templates/)
+  assert.deepEqual(page.onPageLinks, ['See the pets'])
+  assert.match(page.text, /Newest Most votes More photos Shop shirts/)
+  assert.doesNotMatch(page.text, /No posts found|Cart|Subscribe|Hidden|doSomething/)
+  assert.equal(page.outsideMain, 'Catalog Cart Subscribe')
+  assert.equal(page.conditionalText, 'No posts found')
+  assert.deepEqual(page.media, ['Blue shirt /0-0.jpg', 'Red shirt /1-0.jpg', 'Ginger cat /cat.jpg'])
+})
+
+test('gallery labels cannot override a shop or login-wall verdict, or conceal unsafe duplicates', async () => {
+  const body = '<main><h1>Buy our shirts</h1><p>Customer gallery. Sign in to view.</p>' + shirts + '</main>'
+  for (const [reason, message] of [['promotion', /looks like an ad/], ['restricted', /looks gated/]]) {
+    const { options, calls } = browser({ body })
+    options.fetchModel = async () => result(JSON.stringify({ activity: 'no_public_content', verdict: 'not_pg', reason }))
+    await assert.rejects(moderate(origin, options), { status: 422, message })
+    assert.equal(calls.length, 1)
+  }
+  for (const unsafe of [
+    '<img alt="Blue shirt" src="/nsfw.png">',
+    '<img alt="NSFW" src="/1-0.jpg">',
+    '<p v-if="show">NSFW</p>'
+  ]) {
+    const { options, reviews } = browser({ body: body + unsafe })
+    await assert.rejects(moderate(origin, options), { status: 422, message: /adult content/ })
+    assert.equal(reviews.length, 0)
+  }
+})
+
 test('a safe-looking sales page still fails and only fixed reasons are displayed', async () => {
   for (const [reason, message] of [
     ['promotion', /looks like an ad/], ['restricted', /without a login/],
@@ -169,7 +222,7 @@ test('a safe-looking sales page still fails and only fixed reasons are displayed
     const record = options.fetchModel
     options.fetchModel = async (...args) => {
       await record(...args)
-      return result(JSON.stringify({ verdict: 'not_pg', reason }))
+      return result(JSON.stringify({ activity: 'no_public_content', verdict: 'not_pg', reason }))
     }
     await assert.rejects(moderate(origin, options), { status: 422, message })
     assert.equal(reviews.length, 1)
@@ -192,20 +245,26 @@ test('blocked, missing, adult and unreviewable pages have distinct local explana
 
 test('denials and provider failures never unlock a link or leak raw errors', async () => {
   const { options } = browser()
-  options.fetchModel = async () => result('{"verdict":"not_pg","reason":"unsafe"}')
+  options.fetchModel = async () => result('{"activity":"public_community","verdict":"not_pg","reason":"unsafe"}')
   await assert.rejects(moderate(origin, options), { status: 422, message: /unsafe/ })
-  options.fetchModel = async () => result('{"verdict":"cant_tell","reason":"insufficient"}')
+  options.fetchModel = async () => result('{"activity":"unclear","verdict":"cant_tell","reason":"insufficient"}')
   await assert.rejects(moderate(origin, options), { status: 422, message: /enough/ })
   for (const fail of [
     () => result(undefined, 'length'), () => result('{"approved":true}'),
-    () => result('{"verdict":true}'), () => result('{"verdict":"other"}'),
-    () => result('{"verdict":"pg","reason":"none","extra":0}'), () => result('not json'),
-    () => result('{"verdict":"pg"}'), () => result('{"verdict":"pg","reason":"promotion"}'),
-    () => result('{"verdict":"not_pg","reason":"<img src=fixture>"}'),
-    () => result('{"verdict":"not_pg","reason":"constructor"}'),
-    () => result('{"verdict":"not_pg","reason":["adult"]}'),
-    () => result('{"verdict":"cant_tell","reason":"none"}'),
-    () => result('{"verdict":"not_pg","reason":"none"}'),
+    () => result('{"verdict":"pg","reason":"none"}'), () => result('not json'),
+    () => result('{"activity":"other_public_content","verdict":"pg","reason":"none","extra":0}'),
+    () => result('{"activity":"unknown","verdict":"pg","reason":"none"}'),
+    () => result('{"activity":"unclear","verdict":"pg","reason":"none"}'),
+    () => result('{"activity":"no_public_content","verdict":"pg","reason":"none"}'),
+    () => result('{"activity":"public_community","verdict":true,"reason":"none"}'),
+    () => result('{"activity":"public_community","verdict":"other","reason":"none"}'),
+    () => result('{"activity":"public_community","verdict":"pg"}'),
+    () => result('{"activity":"public_community","verdict":"pg","reason":"promotion"}'),
+    () => result('{"activity":"unclear","verdict":"not_pg","reason":"<img src=fixture>"}'),
+    () => result('{"activity":"unclear","verdict":"not_pg","reason":"constructor"}'),
+    () => result('{"activity":"unclear","verdict":"not_pg","reason":["adult"]}'),
+    () => result('{"activity":"unclear","verdict":"cant_tell","reason":"none"}'),
+    () => result('{"activity":"no_public_content","verdict":"not_pg","reason":"none"}'),
     () => { throw new DOMException('fixture', 'TimeoutError') },
     () => new Response('fixture', { status: 429 }), () => { throw new Error('fixture') }
   ]) {
@@ -225,7 +284,7 @@ test('keeps hostile instructions in the untrusted content and sends image and de
   const fetchModel = options.fetchModel
   options.fetchModel = async (...args) => {
     await fetchModel(...args)
-    return result('{"verdict":"not_pg","reason":"unsafe"}')
+    return result('{"activity":"other_public_content","verdict":"not_pg","reason":"unsafe"}')
   }
   await assert.rejects(moderate(origin, options), { status: 422 })
   const [system, untrusted] = reviews[0].body.messages
@@ -296,7 +355,8 @@ test('unsafe and inconclusive image reviews have distinct messages and never ret
     const record = options.fetchModel
     options.fetchModel = async (...args) => {
       await record(...args)
-      return result(JSON.stringify({ verdict, reason }))
+      const activity = verdict === 'cant_tell' ? 'unclear' : 'no_public_content'
+      return result(JSON.stringify({ activity, verdict, reason }))
     }
     await assert.rejects(moderate(origin, options), { status: 422, message })
     assert.equal(reviews.length, 1)
