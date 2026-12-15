@@ -8,7 +8,7 @@ const origin = 'https://museum.org/'
 const html = '<title>An archive</title><p>Explore a hundred years of maps &amp; artwork.</p>'
 const publicIp = { address: '93.184.216.34', family: 4 }
 
-function result(content = '{"verdict":"pg"}', finish_reason = 'stop') {
+function result(content = '{"verdict":"pg","reason":"none"}', finish_reason = 'stop') {
   return Response.json({ choices: [{ message: { content }, finish_reason }] })
 }
 
@@ -86,7 +86,8 @@ test('checks redirects and pins the IP while preserving Host and TLS name', asyn
   const { strict, schema } = review.body.response_format.json_schema
   assert.equal(strict, true)
   assert.deepEqual(schema.properties.verdict.enum.slice().sort(), ['cant_tell', 'not_pg', 'pg'])
-  assert.deepEqual(schema.required, ['verdict'])
+  assert.deepEqual(schema.required, ['verdict', 'reason'])
+  assert.ok(schema.properties.reason.enum.includes('promotion'))
   assert.equal(schema.additionalProperties, false)
   assert.equal(review.body.model, 'openai/gpt-4.1-mini')
   assert.equal(review.body.provider.require_parameters, true)
@@ -130,16 +131,81 @@ test('rejects non-pages, blocked content, empty shells and excessive payloads be
   }
 })
 
+test('a repeated app install pitch with a trial stops before paid review, even after a redirect', async () => {
+  for (const store of ['https://apps.apple.com/gb/app/id123', 'https://play.google.com/store/apps/details?id=abc']) {
+    const install = '<a href="' + store + '">Download the app</a>'
+    const { options, calls, reviews } = browser(
+      { status: 302, headers: { location: '/journal' } },
+      { body: '<title>Private Journal App</title><p>30 days free. No card needed.</p>' +
+          install + '<p>Five stars from our customers.</p>' + install }
+    )
+    await assert.rejects(moderate(origin, options), { status: 422, message: /looks like an ad/ })
+    assert.equal(calls.length, 2)
+    assert.equal(reviews.length, 0)
+  }
+})
+
+test('optional store links and paid features on useful pages still get a single contextual review', async () => {
+  const badge = '<a href="https://apps.apple.com/app/id123">Download the app</a>'
+  const { options, reviews } = browser({
+    body: '<title>Map drawing app</title><h1>Draw a trail on the map below</h1>' +
+      '<p>Try the optional premium version with a free trial.</p>' + badge +
+      '<section hidden>' + badge + '</section>'
+  })
+  assert.equal(await moderate(origin, options), origin)
+  assert.equal(reviews.length, 1)
+  const [system, content] = reviews[0].body.messages
+  assert.match(system.content, /main purpose/)
+  assert.match(system.content, /optional accounts/)
+  assert.equal(JSON.parse(content.content).appStoreLinks, 1)
+})
+
+test('a safe-looking sales page still fails and only fixed reasons are displayed', async () => {
+  for (const [reason, message] of [
+    ['promotion', /looks like an ad/], ['restricted', /without a login/],
+    ['adult', /adult content/], ['offensive', /offensive/], ['unsafe', /unsafe/]
+  ]) {
+    const { options, reviews } = browser({ body: '<p>Try our new product. Join the waitlist today!</p>' })
+    const record = options.fetchModel
+    options.fetchModel = async (...args) => {
+      await record(...args)
+      return result(JSON.stringify({ verdict: 'not_pg', reason }))
+    }
+    await assert.rejects(moderate(origin, options), { status: 422, message })
+    assert.equal(reviews.length, 1)
+    assert.match(reviews[0].body.messages[0].content, /promotion: even family-friendly ads/)
+  }
+})
+
+test('blocked, missing, adult and unreviewable pages have distinct local explanations', async () => {
+  for (const [page, message] of [
+    [{ status: 403 }, /restricted access/], [{ status: 404 }, /find that page/],
+    [{ body: '<title>Just a moment...</title>' }, /browser check/],
+    [{ body: '<meta name="rating" content="adult">' }, /adult content/],
+    [{ body: '<script>empty()</script>' }, /enough/]
+  ]) {
+    const { options, reviews } = browser(page)
+    await assert.rejects(moderate(origin, options), { status: 422, message })
+    assert.equal(reviews.length, 0)
+  }
+})
+
 test('denials and provider failures never unlock a link or leak raw errors', async () => {
   const { options } = browser()
-  options.fetchModel = async () => result('{"verdict":"not_pg"}')
-  await assert.rejects(moderate(origin, options), { status: 422, message: /didn’t pass review/ })
-  options.fetchModel = async () => result('{"verdict":"cant_tell"}')
+  options.fetchModel = async () => result('{"verdict":"not_pg","reason":"unsafe"}')
+  await assert.rejects(moderate(origin, options), { status: 422, message: /unsafe/ })
+  options.fetchModel = async () => result('{"verdict":"cant_tell","reason":"insufficient"}')
   await assert.rejects(moderate(origin, options), { status: 422, message: /enough/ })
   for (const fail of [
-    () => result('{"verdict":"pg"}', 'length'), () => result('{"approved":true}'),
+    () => result(undefined, 'length'), () => result('{"approved":true}'),
     () => result('{"verdict":true}'), () => result('{"verdict":"other"}'),
-    () => result('{"verdict":"pg","extra":0}'), () => result('not json'),
+    () => result('{"verdict":"pg","reason":"none","extra":0}'), () => result('not json'),
+    () => result('{"verdict":"pg"}'), () => result('{"verdict":"pg","reason":"promotion"}'),
+    () => result('{"verdict":"not_pg","reason":"<img src=fixture>"}'),
+    () => result('{"verdict":"not_pg","reason":"constructor"}'),
+    () => result('{"verdict":"not_pg","reason":["adult"]}'),
+    () => result('{"verdict":"cant_tell","reason":"none"}'),
+    () => result('{"verdict":"not_pg","reason":"none"}'),
     () => { throw new DOMException('fixture', 'TimeoutError') },
     () => new Response('fixture', { status: 429 }), () => { throw new Error('fixture') }
   ]) {
@@ -159,7 +225,7 @@ test('keeps hostile instructions in the untrusted content and sends image and de
   const fetchModel = options.fetchModel
   options.fetchModel = async (...args) => {
     await fetchModel(...args)
-    return result('{"verdict":"not_pg"}')
+    return result('{"verdict":"not_pg","reason":"unsafe"}')
   }
   await assert.rejects(moderate(origin, options), { status: 422 })
   const [system, untrusted] = reviews[0].body.messages
@@ -222,12 +288,15 @@ test('a sparse page sends the first, middle and last foreground GIF frames for r
 test('unsafe and inconclusive image reviews have distinct messages and never retry the model', async () => {
   const body = await sharp({ create: { width: 900, height: 450, channels: 3, background: 'navy' } })
     .withExif({ IFD0: { Artist: 'private fixture' } }).jpeg().toBuffer()
-  for (const [verdict, message] of [['not_pg', /didn’t pass review/], ['cant_tell', /enough/]]) {
+  for (const [verdict, reason, message] of [
+    ['not_pg', 'offensive', /offensive/], ['cant_tell', 'insufficient', /enough/],
+    ['not_pg', 'promotion', /looks like an ad/]
+  ]) {
     const { options, reviews } = browser(sparse, { body, headers: { 'content-type': 'image/jpeg' } })
     const record = options.fetchModel
     options.fetchModel = async (...args) => {
       await record(...args)
-      return result(JSON.stringify({ verdict }))
+      return result(JSON.stringify({ verdict, reason }))
     }
     await assert.rejects(moderate(origin, options), { status: 422, message })
     assert.equal(reviews.length, 1)

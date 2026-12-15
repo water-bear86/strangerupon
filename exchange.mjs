@@ -6,13 +6,16 @@ export { visitorHash } from './receipt-request.mjs'
 const popular = new Set(ranking)
 const starterSites = ['https://www.firstsounds.org/', 'https://www.gutenberg.org/', 'https://www.fourmilab.ch/earthview/']
 const waitingMessage = 'Your site is still waiting for the next stranger. Come back after they swap.'
-const unavailable = () => new ReviewError(503, 'We couldn’t check that website just now. Please try again.')
-const declined = () => new ReviewError(422, 'That site didn’t pass review. Try another website.')
+const unavailable = () => new ReviewError(503, 'We couldn’t finish the swap just now. Please try again.')
+const reportedLink = () => new ReviewError(422, 'That link was reported and is blocked. Try another page.')
+const blockedReceipt = status => new ReviewError(status, 'The link from your earlier swap was reported. Try a new swap.')
 
 export function checkDomain(url) {
   const host = new URL(url).hostname.replace(/\.$/, '')
   if (host === 'strangerupon.online' || host.endsWith('.strangerupon.online') ||
-      host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) throw declined()
+      host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) {
+    throw new ReviewError(422, 'StrangerUpon can’t swap itself. Try another site.')
+  }
   const parts = host.split('.')
   for (let i = 0; i < parts.length - 1; i++) {
     if (popular.has(parts.slice(i).join('.'))) {
@@ -40,7 +43,10 @@ export async function checkUrl(url, lookup = fetch, signal) {
   } catch {
     throw unavailable()
   }
-  if (data.Status === 3 || data.Answer?.some(a => ['0.0.0.0', '::'].includes(a.data))) throw declined()
+  if (data.Status === 3) throw new ReviewError(422, 'We couldn’t find that domain. Check the spelling and try again.')
+  if (data.Answer?.some(a => ['0.0.0.0', '::'].includes(a.data))) {
+    throw new ReviewError(422, 'Our safety filter blocked that domain. Try a different site.')
+  }
   if (data.Status !== 0 || !data.Answer?.some(a => a.type === 1)) throw unavailable()
 }
 
@@ -67,6 +73,17 @@ export async function exchange(sql, { visitor, requestId, url, apiKey, signal: c
     return await swap(sql, { visitor, requestId, url }, inspect, signal)
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// A problem with a stranger’s link must never appear as a rejection of the submission.
+async function canHandOff(site, inspect) {
+  try {
+    return (await inspect(site)) === site
+  } catch (error) {
+    if (!(error instanceof ReviewError)) throw error
+    if (error.status === 503) throw unavailable()
+    return false
   }
 }
 
@@ -101,7 +118,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
            AND p.created_at > now() - interval '1 day'
       WHERE w.singleton`
     if (state.destination) {
-      if (state.reported) throw declined()
+      if (state.reported) throw blockedReceipt(422)
       checkDomain(state.destination)
       return { url: state.destination }
     }
@@ -116,33 +133,21 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       throw error
     }
     if (state.waiting) throw new ReviewError(409, waitingMessage)
-    if (state.blocked) throw declined()
+    if (state.blocked) throw reportedLink()
     incoming ??= await inspect(submitted)
 
     // An older link may have changed while waiting. Do not pass on a changed
     // redirect or a reported page. Provider outages leave the exchange untouched.
-    let replace = state.flagged
-    if (!replace && state.stale) {
-      try {
-        replace = (await inspect(state.url)) !== state.url
-      } catch (error) {
-        if (!(error instanceof ReviewError) || error.status === 503) throw error
-        replace = true
-      }
-    }
+    const replace = state.flagged || (state.stale && !(await canHandOff(state.url, inspect)))
     let backup = null
     if (replace) {
       const flagged = await sql`SELECT url FROM quarantine
         WHERE url IN (SELECT jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb))`
       for (const candidate of starterSites) {
         if (candidate === incoming || candidate === state.url || flagged.some(row => row.url === candidate)) continue
-        try {
-          if (await inspect(candidate) === candidate) {
-            backup = candidate
-            break
-          }
-        } catch (error) {
-          if (!(error instanceof ReviewError) || error.status === 503) throw error
+        if (await canHandOff(candidate, inspect)) {
+          backup = candidate
+          break
         }
       }
       if (!backup) throw unavailable()
@@ -164,7 +169,8 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       case 'retry': continue
       case 'wait': throw new ReviewError(409, waitingMessage)
       case 'duplicate': throw new ReviewError(409, 'Someone just left that very link. Try a different one.')
-      case 'rejected': throw declined()
+      case 'rejected': throw reportedLink()
+      case 'unavailable': throw blockedReceipt(503)
       default: throw unavailable()
     }
   }

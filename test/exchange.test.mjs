@@ -12,7 +12,7 @@ import ranking from '../top500.json' with { type: 'json' }
 test('excludes all 500 domains and their subdomains on label boundaries', () => {
   assert.equal(new Set(ranking).size, 500)
   for (const host of ranking) {
-    assert.throws(() => checkDomain('https://' + host), { status: 422 })
+    assert.throws(() => checkDomain('https://' + host), { status: 422, message: /top 500/ })
     assert.throws(() => checkDomain('https://one.two.' + host + '/a'), { status: 422 })
   }
   checkDomain('https://notgoogle.com/')
@@ -23,16 +23,19 @@ test('excludes the site, its subdomains and Netlify aliases on label boundaries'
   for (const host of [
     'strangerupon.online', 'www.strangerupon.online', 'a.b.STRANGERUPON.online.',
     'strangerupon.netlify.app', 'deploy-preview-1--strangerupon.netlify.app'
-  ]) assert.throws(() => checkDomain('https://' + host + '/path'), { status: 422 })
+  ]) assert.throws(() => checkDomain('https://' + host + '/path'), { status: 422, message: /StrangerUpon/ })
   checkDomain('https://notstrangerupon.online/')
   checkDomain('https://strangerupon.online.museum.org/')
 })
 
 test('family DNS rejects blocked domains and fails closed if filtering is unavailable', async () => {
   const url = 'https://museum.org/archive?id=1'
+  await assert.rejects(checkUrl(url, async () => Response.json({ Status: 3 })), {
+    status: 422, message: /couldn’t find that domain/
+  })
   for (const data of ['0.0.0.0', '::']) {
     const blocked = async () => Response.json({ Status: 0, Answer: [{ type: 1, data }] })
-    await assert.rejects(checkUrl(url, blocked), { status: 422 })
+    await assert.rejects(checkUrl(url, blocked), { status: 422, message: /safety filter/ })
   }
   for (const lookup of [
     async () => { throw new Error('timeout') },
@@ -133,7 +136,7 @@ describe('Postgres exchange', () => {
     await sql`SELECT * FROM vote_site(${first.visitor}, ${first.requestId}, 1::smallint)`
     await assert.rejects(swap(recover, assert.fail), { status: 404 })
     await sql`UPDATE receipts SET vote = NULL, created_at = now() - interval '1 day'`
-    await assert.rejects(swap(recover, assert.fail), { status: 404 })
+    await assert.rejects(swap(recover, assert.fail), { status: 404, message: /No open swap/ })
     assert.deepEqual(await pending(), before)
     assert.equal((await sql`SELECT * FROM receipts`).length, 1)
   })
@@ -173,6 +176,29 @@ describe('Postgres exchange', () => {
     assert.deepEqual(await sql`SELECT * FROM receipts`, [])
   })
 
+  test('a promotion explains the rejection to its submitter and leaves the queue intact', async () => {
+    const before = await pending()
+    const message = 'This looks like an app promotion. Try a page people can explore here.'
+    const reject = async () => { throw new ReviewError(422, message) }
+    await assert.rejects(swap(request('first', a), reject), { status: 422, message })
+    assert.deepEqual(await pending(), before)
+    assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+  })
+
+  test('an older promotion quietly gives way to a reviewed backup', async () => {
+    await swap(request('first', a))
+    await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
+    const checked = []
+    const result = await swap(request('second', b), async url => {
+      checked.push(url)
+      if (url === a) throw new ReviewError(422, 'Promotion')
+      return url
+    })
+    assert.deepEqual(checked, [b, a, seed])
+    assert.deepEqual(result, { url: seed, committed: true })
+    assert.equal((await pending()).url, b)
+  })
+
   test('simultaneous reviews starting at the same revision cannot both claim the pending site', async () => {
     // Hold the first review open until the second visitor wins the transaction.
     const started = Promise.withResolvers()
@@ -207,9 +233,9 @@ describe('Postgres exchange', () => {
     await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
     const next = request('second', b)
     await assert.rejects(swap(next, async url => {
-      if (url === a) throw new ReviewError(503, 'unavailable')
+      if (url === a) throw new ReviewError(503, 'Error checking ' + a)
       return url
-    }), { status: 503 })
+    }), { status: 503, message: 'We couldn’t finish the swap just now. Please try again.' })
     assert.equal((await pending()).url, a)
     const checked = []
     const result = await swap(next, async url => {
@@ -353,10 +379,27 @@ describe('Postgres exchange', () => {
     await swap(request('third', a))
     await assert.rejects(report(sql, visitorHash('first'), second.requestId), { status: 404 })
     assert.deepEqual(await report(sql, second.visitor, second.requestId), { reported: true })
-    await assert.rejects(swap(second), { status: 422 })
-    await assert.rejects(swap(request('fourth', a), assert.fail), { status: 422 })
+    await assert.rejects(swap(second), { status: 422, message: /earlier swap was reported/ })
+    await assert.rejects(swap(request('fourth', a), assert.fail), { status: 422, message: /reported and is blocked/ })
     const backup = await swap(request('fourth', c))
     assert.ok(![a, c, seed].includes(backup.url))
     assert.equal((await pending()).url, c)
+  })
+
+  test('a report during review distinguishes a blocked redirect from a blocked replay', async () => {
+    await swap(request('first', a))
+    const second = request('second', b)
+    await assert.rejects(swap(second, async url => {
+      if (url === b) {
+        await swap(second)
+        await report(sql, second.visitor, second.requestId)
+      }
+      return url
+    }), { status: 503, message: /earlier swap was reported/ })
+    const before = await pending()
+    await assert.rejects(swap(request('third', c), async () => a), {
+      status: 422, message: /reported and is blocked/
+    })
+    assert.deepEqual(await pending(), before)
   })
 })
