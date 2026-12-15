@@ -12,11 +12,16 @@ const footer = DomUtils.getElementsByTagName('footer', page)[0]
 const mint = 'HxxVp5ym79MY2H9mnHtD47seybXoUw6VfvBimp4LpDR6'
 const listing = `https://pump.fun/coin/${mint}`
 
-test('the footer links to X, the StrangerUpon listing and GitHub', () => {
+test('the footer links to X, the StrangerUpon listing, GitHub and Discord', () => {
   const links = DomUtils.getElementsByTagName('a', footer)
   assert.deepEqual(links.map(node => node.attribs.href), [
-    'https://x.com/strangerupon', listing, 'https://github.com/water-bear86/strangerupon'
+    'https://x.com/strangerupon', listing, 'https://github.com/water-bear86/strangerupon',
+    'https://discord.gg/5GF5yjuXBs'
   ])
+  const discord = links.at(-1)
+  assert.equal(DomUtils.textContent(discord).trim(), 'Discord')
+  assert.equal(discord.attribs.target, '_blank')
+  assert.equal(discord.attribs.rel, 'noopener noreferrer')
 })
 
 test('the support box links to pump.fun and exposes the same mint for copying', () => {

@@ -180,7 +180,7 @@ footer {
   font-size: clamp(15px, 1.15vw, 18px);
 }
 footer > a:first-child { justify-self: end }
-footer > a:last-child { justify-self: start }
+.community { display: flex; justify-self: start; gap: 1em }
 #support {
   justify-self: center;
   display: grid;
@@ -272,6 +272,11 @@ dialog .fine { font-size: 14px; color: #4c4941 }
 }
 @media (max-width: 519px) {
   #token-address { width: 22.5ch; height: 2.9em }
+}
+@media (max-width: 379px) {
+  footer { font-size: 14px; column-gap: 12px }
+  footer a { gap: .3em }
+  .community { gap: 12px }
 }
 @media (max-height: 530px) and (min-width: 500px) {
   :root { --width: min(52vw, 84svh, 440px) }
