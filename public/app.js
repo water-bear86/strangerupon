@@ -30,6 +30,9 @@ function storage(name, value) {
 }
 
 const visitor = storage('su-visitor') || storage('su-visitor', crypto.randomUUID())
+// Attribute only this landing page. Never extract a click ID from a submitted link.
+const twclid = new URLSearchParams(window.location.search).get('twclid')
+
 function message(text, error = false) {
   statusLine.textContent = text
   statusLine.classList.toggle('error', error)
@@ -128,7 +131,10 @@ form.addEventListener('submit', async event => {
     input.focus()
     return
   }
-  if (url !== pending?.url) pending = { url, requestId: crypto.randomUUID() }
+  if (url !== pending?.url) {
+    pending = { url, requestId: crypto.randomUUID() }
+    if (twclid && /^[a-zA-Z0-9_-]{1,512}$/.test(twclid)) pending.twclid = twclid
+  }
   storage('su-pending', pending.requestId)
   await sendSwap(pending)
 })

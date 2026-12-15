@@ -22,7 +22,9 @@ export async function readReceipt(req) {
     const data = JSON.parse(body)
     if (typeof data?.visitor !== 'string' || typeof data.requestId !== 'string' ||
         !uuid.test(data.visitor) || !uuid.test(data.requestId)) return invalid()
-    return { visitor: visitorHash(data.visitor), requestId: data.requestId, vote: data.vote, url: data.url }
+    const twclid = typeof data.twclid === 'string' && /^[a-zA-Z0-9_-]{1,512}$/.test(data.twclid)
+      ? data.twclid : undefined
+    return { visitor: visitorHash(data.visitor), requestId: data.requestId, vote: data.vote, url: data.url, twclid }
   } catch {
     return invalid()
   }

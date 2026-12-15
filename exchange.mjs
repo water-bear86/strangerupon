@@ -148,10 +148,18 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       if (!backup) throw unavailable()
     }
     if (signal.aborted) throw unavailable()
+    // exchange_site returns 'ok' for both a new swap and an overlapping replay.
+    // Read the revision under the same row lock it takes. Only a new swap
+    // can succeed with the reviewed revision still current.
     const [result] = await sql`
-      SELECT * FROM exchange_site(${visitor}, ${requestId}, ${incoming}, ${state.revision}, ${backup})`
+      WITH exchange_site_input AS (
+        SELECT revision, ${state.revision}::bigint AS reviewed FROM waiting WHERE singleton FOR UPDATE
+      )
+      SELECT e.*, w.revision = w.reviewed AS committed
+      FROM exchange_site_input w
+      CROSS JOIN LATERAL exchange_site(${visitor}, ${requestId}, ${incoming}, w.reviewed, ${backup}) e`
     switch (result.outcome) {
-      case 'ok': return { url: result.destination }
+      case 'ok': return { url: result.destination, committed: result.committed }
       case 'vote': // Another tab swapped during review. Re-read its pending receipt.
       case 'retry': continue
       case 'wait': throw new ReviewError(409, waitingMessage)

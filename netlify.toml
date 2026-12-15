@@ -10,7 +10,8 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; connect-src 'self'; img-src 'self' data:"
+    # Hash covers only the exact inline X base tag in public/index.html.
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-ouXoeVRxrDujN7Qv/KC5pP0aRDbfs8RRrX7aRrqEewA=' https://static.ads-twitter.com/uwt.js; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; connect-src 'self' https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com; img-src 'self' data: https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com"
     Referrer-Policy = "no-referrer"
     X-Content-Type-Options = "nosniff"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
