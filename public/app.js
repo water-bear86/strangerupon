@@ -272,58 +272,26 @@ dialog.addEventListener('click', event => {
       event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
 })
 
-// Each row is a five-bit strip of a 5×7 pixel numeral.
-const numerals = [
-  [14, 17, 19, 21, 25, 17, 14],
-  [4, 12, 4, 4, 4, 4, 14],
-  [14, 17, 1, 2, 4, 8, 31],
-  [30, 1, 1, 14, 1, 1, 30],
-  [2, 6, 10, 18, 31, 2, 2],
-  [31, 16, 16, 30, 1, 1, 30],
-  [14, 16, 16, 30, 17, 17, 14],
-  [31, 1, 2, 4, 8, 8, 8],
-  [14, 17, 17, 14, 17, 17, 14],
-  [14, 17, 17, 15, 1, 1, 14]
-]
+const solAddress = document.querySelector('#sol-address')
+const copySol = document.querySelector('#copy-sol')
+const copyStatus = document.querySelector('#copy-status')
+let copyTimer
 
-async function showHits() {
-  const counter = document.querySelector('#hits')
-  if (!counter) return
+solAddress.addEventListener('click', () => solAddress.select())
+copySol.addEventListener('click', async () => {
+  clearTimeout(copyTimer)
   try {
-    const response = await fetch('/api/hits', {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin',
-      redirect: 'error', signal: AbortSignal.timeout(8000)
-    })
-    if (!response.ok) throw new Error()
-    const { hits } = await response.json()
-    if (typeof hits !== 'string' || !/^[1-9]\d{0,18}$/.test(hits)) throw new Error()
-
-    // The retro ticker has a starting value. The API only counts real page loads.
-    const start = BigInt(counter.dataset.start)
-    const total = start + BigInt(hits)
-    const digits = total.toString().padStart(7, '0')
-    const canvas = counter.querySelector('canvas')
-    canvas.width = digits.length * 8
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#252c20'
-    for (let x = 7; x < canvas.width - 1; x += 8) ctx.fillRect(x, 0, 1, canvas.height)
-    ctx.fillStyle = '#a4ff51'
-    for (let i = 0; i < digits.length; i++) {
-      numerals[digits[i]].forEach((row, y) => {
-        for (let x = 0; x < 5; x++) {
-          if (row & (16 >> x)) ctx.fillRect(i * 8 + x + 1, y + 1, 1, 1)
-        }
-      })
-    }
-    canvas.textContent = digits
-    counter.title = `Started at ${start.toLocaleString('en-US')}. ${hits} homepage ${hits === '1' ? 'hit' : 'hits'} recorded.`
-    counter.setAttribute('aria-label', `Ticker ${total.toLocaleString('en-US')}. ${counter.title}`)
+    await navigator.clipboard.writeText(solAddress.value)
+    copySol.textContent = 'Copied!'
+    copyStatus.textContent = 'Solana address copied.'
   } catch {
-    // Never interrupt a swap or invent a total if the counter is unavailable.
-    counter.hidden = true
+    solAddress.focus()
+    solAddress.select()
+    copySol.textContent = 'Selected'
+    copyStatus.textContent = 'Address selected. Use your device’s Copy command.'
   }
-}
-
-// Run once per document, including reloads, but skip cached Back restores.
-if (document.prerendering) document.addEventListener('prerenderingchange', showHits, { once: true })
-else showHits()
+  copyTimer = setTimeout(() => {
+    copySol.textContent = 'Copy'
+    copyStatus.textContent = ''
+  }, 2500)
+})

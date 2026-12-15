@@ -14,7 +14,7 @@ After either vote, choose **Take me somewhere else →** for a site another stra
 
 Each swap gives you one vote. A thumbs up adds one point to the hostname’s score, and a thumbs down subtracts one. The score appears after you vote. Switching sides changes it by two points. Reporting a site removes your vote and quarantines that exact URL. Scores never change the order of swaps.
 
-The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires. The ticker starts at 1,000 and adds the shared homepage load count, including refreshes. Its tooltip shows both numbers.
+The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires.
 
 There’s one waiting link. A Postgres transaction exchanges it only if the review still applies to the current link. If two people submit at once, the second swap checks the new link. Retrying a completed request returns its original destination for up to a day unless someone has reported it.
 
@@ -59,7 +59,6 @@ Sampling can miss other images, animation frames, video, JavaScript-rendered con
 | `netlify/functions/swap.mjs` | Handles swaps and reports |
 | `netlify/functions/vote.mjs` | Records a vote and returns the hostname’s net score |
 | `netlify/functions/elsewhere.mjs` | Offers another reviewed pick after a vote |
-| `netlify/functions/hits.mjs` | Increments the page counter |
 | `receipt-request.mjs` | Checks requests and hashes browser IDs |
 | `exchange.mjs` | Applies domain rules and coordinates exchanges |
 | `moderation.mjs` | Retrieves and reviews public pages |
