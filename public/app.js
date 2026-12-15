@@ -271,27 +271,3 @@ dialog.addEventListener('click', event => {
   if (event.clientX < rect.left || event.clientX > rect.right ||
       event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
 })
-
-const solAddress = document.querySelector('#sol-address')
-const copySol = document.querySelector('#copy-sol')
-const copyStatus = document.querySelector('#copy-status')
-let copyTimer
-
-solAddress.addEventListener('click', () => solAddress.select())
-copySol.addEventListener('click', async () => {
-  clearTimeout(copyTimer)
-  try {
-    await navigator.clipboard.writeText(solAddress.value)
-    copySol.textContent = 'Copied!'
-    copyStatus.textContent = 'Solana address copied.'
-  } catch {
-    solAddress.focus()
-    solAddress.select()
-    copySol.textContent = 'Selected'
-    copyStatus.textContent = 'Address selected. Use your device’s Copy command.'
-  }
-  copyTimer = setTimeout(() => {
-    copySol.textContent = 'Copy'
-    copyStatus.textContent = ''
-  }, 2500)
-})
