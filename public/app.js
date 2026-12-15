@@ -242,7 +242,10 @@ async function showHits() {
     const { hits } = await response.json()
     if (typeof hits !== 'string' || !/^[1-9]\d{0,18}$/.test(hits)) throw new Error()
 
-    const digits = hits.padStart(7, '0')
+    // The retro ticker has a starting value. The API only counts real page loads.
+    const start = BigInt(counter.dataset.start)
+    const total = start + BigInt(hits)
+    const digits = total.toString().padStart(7, '0')
     const canvas = counter.querySelector('canvas')
     canvas.width = digits.length * 8
     const ctx = canvas.getContext('2d')
@@ -257,7 +260,8 @@ async function showHits() {
       })
     }
     canvas.textContent = digits
-    counter.setAttribute('aria-label', hits + (hits === '1' ? ' homepage hit' : ' homepage hits'))
+    counter.title = `Started at ${start.toLocaleString('en-US')}. ${hits} homepage ${hits === '1' ? 'hit' : 'hits'} recorded.`
+    counter.setAttribute('aria-label', `Ticker ${total.toLocaleString('en-US')}. ${counter.title}`)
   } catch {
     // Never interrupt a swap or invent a total if the counter is unavailable.
     counter.hidden = true
