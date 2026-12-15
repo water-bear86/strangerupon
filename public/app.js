@@ -272,26 +272,26 @@ dialog.addEventListener('click', event => {
       event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
 })
 
-const solAddress = document.querySelector('#sol-address')
-const copySol = document.querySelector('#copy-sol')
+const tokenAddress = document.querySelector('#token-address')
+const copyToken = document.querySelector('#copy-token')
 const copyStatus = document.querySelector('#copy-status')
 let copyTimer
 
-solAddress.addEventListener('click', () => solAddress.select())
-copySol.addEventListener('click', async () => {
+tokenAddress.addEventListener('click', () => tokenAddress.select())
+copyToken.addEventListener('click', async () => {
   clearTimeout(copyTimer)
   try {
-    await navigator.clipboard.writeText(solAddress.value)
-    copySol.textContent = 'Copied!'
-    copyStatus.textContent = 'Solana address copied.'
+    await navigator.clipboard.writeText(tokenAddress.value)
+    copyToken.textContent = 'Copied!'
+    copyStatus.textContent = 'StrangerUpon token address copied.'
   } catch {
-    solAddress.focus()
-    solAddress.select()
-    copySol.textContent = 'Selected'
+    tokenAddress.focus()
+    tokenAddress.select()
+    copyToken.textContent = 'Selected'
     copyStatus.textContent = 'Address selected. Use your device’s Copy command.'
   }
   copyTimer = setTimeout(() => {
-    copySol.textContent = 'Copy'
+    copyToken.textContent = 'Copy'
     copyStatus.textContent = ''
   }, 2500)
 })

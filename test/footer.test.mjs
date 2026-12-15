@@ -8,28 +8,34 @@ const html = await read('public/index.html')
 const page = parseDocument(html)
 const app = await read('public/app.js')
 
-test('the footer links to X and GitHub', () => {
-  const footer = DomUtils.getElementsByTagName('footer', page)[0]
+const footer = DomUtils.getElementsByTagName('footer', page)[0]
+const mint = 'HxxVp5ym79MY2H9mnHtD47seybXoUw6VfvBimp4LpDR6'
+const listing = `https://pump.fun/coin/${mint}`
+
+test('the footer links to X, the StrangerUpon listing and GitHub', () => {
   const links = DomUtils.getElementsByTagName('a', footer)
   assert.deepEqual(links.map(node => node.attribs.href), [
-    'https://x.com/strangerupon', 'https://github.com/water-bear86/strangerupon'
+    'https://x.com/strangerupon', listing, 'https://github.com/water-bear86/strangerupon'
   ])
 })
 
-test('the donation box exposes only the public README Solana address and a copy button', async () => {
-  const section = (await read('README.md')).split(/^## Donate$/m)[1]
-  const address = section?.match(/^sol: ([1-9A-HJ-NP-Za-km-z]{32,44})$/m)?.[1]
-  assert.ok(address, 'Missing Solana address under Donate')
-  const box = DomUtils.getElementById('donate', page)
+test('the support box links to pump.fun and exposes the same mint for copying', () => {
+  const box = DomUtils.getElementById('support', footer)
   assert.ok(box)
-  const field = DomUtils.getElementById('sol-address', box)
+  const link = DomUtils.getElementsByTagName('a', box)[0]
+  assert.equal(link?.attribs.href, listing)
+  assert.equal(DomUtils.textContent(link).trim(), 'Support the project at pump.fun')
+  assert.equal(link.attribs.target, '_blank')
+  assert.equal(link.attribs.rel, 'noopener noreferrer')
+  const field = DomUtils.getElementById('token-address', box)
   assert.equal(field?.name, 'textarea')
   assert.ok(Object.hasOwn(field.attribs, 'readonly'))
-  assert.equal(DomUtils.textContent(field), address)
-  const copy = DomUtils.getElementById('copy-sol', box)
+  assert.equal(DomUtils.textContent(field), mint)
+  const copy = DomUtils.getElementById('copy-token', box)
   assert.equal(copy?.name, 'button')
   assert.match(DomUtils.textContent(copy), /copy/i)
-  assert.equal(DomUtils.findOne(el => el.name === 'a' || el.name === 'form', box.children), null)
+  assert.doesNotMatch(html, /Donate SOL|id="(?:donate|sol-address|copy-sol)"/i)
+  assert.equal(DomUtils.getElementById('url', page)?.attribs.placeholder, 'Paste a URL')
   assert.doesNotMatch(app, /solana(?:-action)?:|dial\.to\//i)
 })
 

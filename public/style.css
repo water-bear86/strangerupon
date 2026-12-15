@@ -179,9 +179,9 @@ footer {
   padding: 0 16px max(12px, 2svh, env(safe-area-inset-bottom));
   font-size: clamp(15px, 1.15vw, 18px);
 }
-footer a:first-child { justify-self: end }
-footer a:last-child { justify-self: start }
-#donate {
+footer > a:first-child { justify-self: end }
+footer > a:last-child { justify-self: start }
+#support {
   justify-self: center;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -193,8 +193,15 @@ footer a:last-child { justify-self: start }
   border: 1.5px solid var(--ink);
   border-radius: 14px;
 }
-#donate label { font-size: 14px; font-weight: 700; white-space: nowrap }
-#sol-address {
+#support a {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+#support a:hover { color: var(--ink) }
+#token-address {
   width: 45ch;
   max-width: 100%;
   min-width: 0;
@@ -207,9 +214,9 @@ footer a:last-child { justify-self: start }
   word-break: break-all;
   cursor: text;
 }
-#sol-address:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
-#sol-address::selection { background: var(--blue); color: white }
-#copy-sol {
+#token-address:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+#token-address::selection { background: var(--blue); color: white }
+#copy-token {
   min-width: 5.3em;
   min-height: 44px;
   align-self: stretch;
@@ -219,7 +226,7 @@ footer a:last-child { justify-self: start }
   font-size: 14px;
   font-weight: 700;
 }
-#copy-sol:hover { background: var(--blue); color: white }
+#copy-token:hover { background: var(--blue); color: white }
 footer a {
   display: inline-flex;
   align-items: center;
@@ -255,14 +262,16 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   #receipt.voted { gap: 0 .4em; font-size: 14px }
   .voted #question { flex-basis: 100% }
 }
-@media (max-width: 899px) {
+@media (max-width: 1099px) {
   footer { grid-template-columns: auto auto }
-  #donate { grid-column: 1 / -1; grid-row: 1; max-width: 100% }
+  #support { grid-column: 1 / -1; grid-row: 1; max-width: 100% }
 }
-@media (max-width: 600px) {
-  #donate { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px }
-  #sol-address { width: 22.5ch; height: 2.9em; margin-top: 2px }
-  #copy-sol { grid-column: 2; grid-row: 1 / 3 }
+@media (max-width: 749px) {
+  #support { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding-top: 0 }
+  #support a { grid-column: 1 / -1; justify-self: center }
+}
+@media (max-width: 519px) {
+  #token-address { width: 22.5ch; height: 2.9em }
 }
 @media (max-height: 530px) and (min-width: 500px) {
   :root { --width: min(52vw, 84svh, 440px) }
