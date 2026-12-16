@@ -16,6 +16,8 @@ Each swap gives you one vote. A thumbs up adds one point to the hostname’s sco
 
 The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires.
 
+Use **I think I found a problem** on the homepage to send the team a private message about StrangerUpon. No account or swap is required. The form does not attach your visitor ID, ad attribution or swap details. Use **Report this site** after a swap to quarantine a specific unsafe link.
+
 There’s one waiting link. A Postgres transaction exchanges it only if the review still applies to the current link. If two people submit at once, the second swap checks the new link. Retrying a completed request returns its original destination for up to a day unless someone has reported it.
 
 A random browser ID helps prevent you from getting your own link back. The server stores a hash of that ID. Clearing browser storage resets it. The first swap starts with a handpicked site, and a reviewed backup can replace a reported or unavailable link.
@@ -37,17 +39,20 @@ The build checks JavaScript syntax. The tests run offline with PGlite, the actua
 ## Run your own instance
 
 1. Create a separate Netlify project with [Netlify Database](https://docs.netlify.com/build/data-and-storage/netlify-database/). Link your checkout to it with `npx netlify-cli link`.
-2. Set `OPENROUTER_API_KEY` for the function in Netlify. Keep it out of the browser, Git and untrusted previews. Each live review uses [OpenRouter](https://openrouter.ai/).
+2. Set `OPENROUTER_API_KEY` for the functions in Netlify. Keep it out of the browser, Git and untrusted previews. The key needs access to both [Jev 1.14](https://openrouter.ai/typesafe/jev-1.14) and GPT-4.1 mini. Enable [Netlify Forms detection](https://docs.netlify.com/manage/forms/setup/) before deploying. Read general feedback in the project's Forms tab under `problem`.
 3. For local testing, supply a development key in your shell and run `npx netlify-cli dev`. With the local database running, use `npx netlify-cli database migrations apply` in another terminal to initialize the local schema.
 4. Check the linked project with `npx netlify-cli status`. Install dependencies for the Netlify function’s Linux architecture so the deployment includes the correct [Sharp binaries](https://sharp.pixelplumbing.com/install/#aws-lambda). For a manual Linux x64 deployment from macOS, run `npm ci --os=linux --cpu=x64 --libc=glibc --include=optional` in a separate deployment checkout before `npx netlify-cli deploy --prod`. Netlify applies the migration during deployment. The publish directory is `public/`.
 
 ## What gets reviewed
 
-Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/), checks each redirect, and sends the URL, page excerpts and media descriptions to GPT-4.1 mini through OpenRouter.
+Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/), checks each redirect and collects one sample of the page. Each page that clears the local filters can use up to two billed OpenRouter requests within one nine-second model timeout.
 
-With fewer than 12 characters of body text, the server also fetches one foreground image or, if none is present, the HTML body background. The same HTTPS, domain, public IP and redirect checks apply to the image. Downloads are limited to 1 MiB each. The server sends a JPEG thumbnail up to 512 pixels across in the [same review request](https://openrouter.ai/docs/api_reference/overview). Animated GIFs and WebP images contribute up to three frames from the start, middle and end. The original file and its metadata stay out of the model request.
+1. [Jev 1.14](https://openrouter.ai/docs/guides/community/multimodal-decisions) checks for device and account threats such as phishing, fake updates and malicious downloads. It sees the final URL, excerpts, media descriptions, any sampled images and simple indicators of password fields, download links and installers. The server does not submit forms or run the page's code.
+2. Only after Jev clears the page, GPT-4.1 mini reviews the same page content for suitability for a 13-year-old and applies the exchange rules on promotions and access restrictions. A public gallery with optional merchandise can qualify even when its separate store does not.
 
-Only a clear PG verdict passes. Unsafe pages and pages with too little evidence receive different messages. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful swap leaves the waiting link in place.
+With fewer than 12 characters of body text, the server also fetches one foreground image or, if none is present, the HTML body background. The same HTTPS, domain, public IP and redirect checks apply to the image. Downloads are limited to 1 MiB each. Both checks reuse JPEG thumbnails up to 512 pixels across. Animated GIFs and WebP images contribute up to three frames from the start, middle and end. The original file and its metadata stay out of both requests.
+
+Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful swap leaves the waiting link in place.
 
 Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. A report quarantines the exact URL.
 

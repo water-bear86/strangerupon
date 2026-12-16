@@ -37,8 +37,13 @@ svg {
   stroke-linejoin: round;
   flex-shrink: 0;
 }
-header { padding: clamp(10px, 2.2vw, 29px) clamp(16px, 3vw, 42px) 0; justify-self: end }
-#help {
+header {
+  display: flex;
+  justify-content: flex-end;
+  gap: clamp(12px, 2.5vw, 36px);
+  padding: clamp(10px, 2.2vw, 29px) clamp(16px, 3vw, 42px) 0;
+}
+header button {
   display: flex;
   align-items: center;
   gap: .5em;
@@ -46,8 +51,9 @@ header { padding: clamp(10px, 2.2vw, 29px) clamp(16px, 3vw, 42px) 0; justify-sel
   font-size: clamp(15px, 1.6vw, 24px);
   letter-spacing: -.025em;
 }
-#help svg { stroke-width: 1.65 }
-#help:hover, #report:hover, #another:hover, a { color: var(--blue) }
+header svg { stroke-width: 1.65 }
+#help { white-space: nowrap }
+header button:hover, #report:hover, #another:hover, a { color: var(--blue) }
 main {
   width: var(--width);
   place-self: center;
@@ -251,10 +257,27 @@ dialog::backdrop { background: rgba(30, 21, 8, .35) }
 dialog h2 { margin: 0 32px .5em 0; font: bold 32px/1.1 Georgia, serif; letter-spacing: -.04em }
 dialog p { margin-top: 1em; line-height: 1.42; font-size: 17px; letter-spacing: -.015em }
 dialog .fine { font-size: 14px; color: #4c4941 }
-#close { position: absolute; top: 14px; right: 14px; padding: 10px }
+.close { position: absolute; top: 14px; right: 14px; padding: 10px }
+#problem-message {
+  display: block;
+  margin-top: .5em;
+  padding: .7em;
+  width: 100%;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+#problem-message:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+#problem-form .action { margin-top: 1em; width: 100%; font-size: 18px }
+#problem-status:empty { margin: 0 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 @media (max-width: 600px) {
   :root { --width: calc(100vw - 36px) }
+  header { justify-content: space-between }
+  header button { gap: .35em; text-align: left }
   .intro { font-size: 5.23cqw; margin: .75em auto 1.45em; line-height: 1.3 }
   #swap { padding-left: .7em; gap: .4em; border-radius: 15px }
   .action { padding: 0 .76em; gap: .35em }
@@ -278,14 +301,15 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   #token-address { width: 22.5ch; height: 2.9em }
 }
 @media (max-width: 379px) {
+  #problem svg { display: none }
+  header button { font-size: 14px }
   footer { font-size: 14px; column-gap: 10px }
   footer a { gap: .3em }
   .community { gap: 10px }
 }
 @media (max-height: 530px) and (min-width: 500px) {
   :root { --width: min(52vw, 84svh, 440px) }
-  body { grid-template-rows: 1fr auto }
-  header { position: absolute; right: 0; padding: 5px 12px }
+  header { padding: 5px 12px 0 }
   footer { padding-bottom: 4px }
   .intro { margin: .35em auto .8em }
   #receipt { width: min(94vw, 600px); margin-inline: calc(50% - min(47vw, 300px)) }

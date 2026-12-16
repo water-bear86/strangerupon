@@ -3,7 +3,6 @@ const input = document.querySelector('#url')
 const button = form.querySelector('button')
 const statusLine = document.querySelector('#status')
 const initialMessage = statusLine.textContent
-const dialog = document.querySelector('dialog')
 const receipt = document.querySelector('#receipt')
 const votes = receipt.querySelectorAll('.vote')
 const score = document.querySelector('#score')
@@ -264,12 +263,57 @@ window.addEventListener('pageshow', () => {
 window.addEventListener('storage', event => {
   if (event.key === 'su-last') showReceipt()
 })
-document.querySelector('#help').addEventListener('click', () => dialog.showModal())
-document.querySelector('#close').addEventListener('click', () => dialog.close())
-dialog.addEventListener('click', event => {
-  const rect = dialog.getBoundingClientRect()
-  if (event.clientX < rect.left || event.clientX > rect.right ||
-      event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
+for (const trigger of document.querySelectorAll('header button[aria-controls]')) {
+  const dialog = document.getElementById(trigger.getAttribute('aria-controls'))
+  trigger.addEventListener('click', () => dialog.showModal())
+  dialog.querySelector('.close').addEventListener('click', () => dialog.close())
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return
+    const rect = dialog.getBoundingClientRect()
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
+  })
+}
+
+const problemForm = document.querySelector('#problem-form')
+const problemMessage = document.querySelector('#problem-message')
+const problemStatus = document.querySelector('#problem-status')
+const sendReport = problemForm.querySelector('button')
+
+problemMessage.addEventListener('input', () => { problemStatus.textContent = '' })
+problemForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  if (sendReport.disabled) return
+  const description = problemMessage.value.trim()
+  if (!description || description.length > problemMessage.maxLength) {
+    problemStatus.textContent = 'Please describe the problem in up to 1,500 characters.'
+    problemMessage.focus()
+    return
+  }
+  sendReport.disabled = true
+  problemMessage.readOnly = true
+  problemStatus.textContent = 'Sending…'
+  try {
+    // General feedback never includes a visitor ID, swap details or an ad click ID.
+    const response = await fetch('/', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        'form-name': problemForm.name,
+        'bot-field': problemForm.elements['bot-field'].value,
+        message: description
+      }),
+      signal: AbortSignal.timeout(15000)
+    })
+    if (!response.ok) throw new Error()
+    problemForm.reset()
+    problemStatus.textContent = 'Thanks for letting us know. Your report was sent.'
+  } catch {
+    problemStatus.textContent = 'We couldn’t send your report. Please try again.'
+  } finally {
+    sendReport.disabled = false
+    problemMessage.readOnly = false
+  }
 })
 
 const tokenAddress = document.querySelector('#token-address')

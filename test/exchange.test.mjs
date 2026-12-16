@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import test, { after, afterEach, before, beforeEach, describe } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { checkDomain, checkUrl, exchange, report, visitorHash } from '../exchange.mjs'
@@ -245,6 +246,38 @@ describe('Postgres exchange', () => {
     assert.ok(![a, b, c].includes(result.url))
     assert.ok(checked.includes(result.url))
     assert.equal((await pending()).url, b)
+  })
+
+  test('failed device or content checks cannot commit a swap or create a receipt', async () => {
+    const original = await pending()
+    const next = request('first', a)
+    for (const failure of ['unsafe', 'cant_tell', 'outage', 'offensive']) {
+      const calls = []
+      await assert.rejects(swap(next, (url, { signal }) => moderate(url, {
+        apiKey: 'fixture', signal, checkUrl: checkDomain,
+        resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+        request(config, resolve) {
+          const response = Readable.from([Buffer.from('<p>Explore historic maps.</p>')])
+          response.statusCode = 200
+          response.headers = { 'content-type': 'text/html' }
+          resolve(response)
+          return response
+        },
+        fetchModel: async endpoint => {
+          calls.push(endpoint)
+          if (endpoint.endsWith('/decisions')) {
+            if (failure === 'outage') return new Response(null, { status: 503 })
+            const choice = failure === 'offensive' ? 'safe' : failure
+            return Response.json({ answers: { device: { type: 'choice', choice } } })
+          }
+          const content = JSON.stringify({ activity: 'other_public_content', verdict: 'not_pg', reason: 'offensive' })
+          return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+        }
+      })), { status: failure === 'outage' ? 503 : 422 })
+      assert.equal(calls.length, failure === 'offensive' ? 2 : 1)
+      assert.deepEqual(await pending(), original)
+      assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+    }
   })
 
   test('a stalled waiting page uses a reviewed backup within the shared swap deadline', async t => {

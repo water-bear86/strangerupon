@@ -104,7 +104,7 @@ export function elsewhere(sql, data, review = moderate) {
     if (rows[0].outcome !== 'candidate') return discoveryResult(rows[0])
 
     // Request one extra row to distinguish an exhausted collection from a
-    // partial search. A single tap can trigger at most two paid reviews.
+    // partial search. Review at most two candidates, each with at most two model calls.
     for (const row of rows.slice(0, 2)) {
       if (!(await canHandOff(row.pick_url, inspect))) continue
       if (signal.aborted) throw unavailable()

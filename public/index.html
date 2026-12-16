@@ -37,7 +37,11 @@ twq('config','rltx9');
 </head>
 <body>
   <header>
-    <button id="help" aria-haspopup="dialog">
+    <button type="button" id="problem" aria-haspopup="dialog" aria-controls="problem-dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z M12 8v3m0 3v.1"/></svg>
+      I think I found a problem
+    </button>
+    <button type="button" id="help" aria-haspopup="dialog" aria-controls="help-dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.4 9a2.7 2.7 0 1 1 4.1 2.3c-1 .6-1.5 1-1.5 2M12 16.5v.1"/></svg>
       How it works
     </button>
@@ -101,16 +105,29 @@ twq('config','rltx9');
       </a>
     </div>
   </footer>
-  <dialog aria-labelledby="about">
-    <button id="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+  <dialog id="help-dialog" aria-labelledby="about">
+    <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="about">How it works</h2>
     <p>No account needed. Paste a public website you love. If it passes review, this tab opens the last stranger’s site. Yours waits for the next person.</p>
     <p>Use Back to vote. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
     <p>After either vote, tap <strong>Take me somewhere else</strong> to visit a site another stranger liked. Keep voting to explore until you’ve seen all the picks. Your link keeps its place while you explore.</p>
     <p>Upvoted links can stay in the collection. We recheck each new pick before opening it.</p>
     <p>Share something people can read, play or use right away. We skip sales pitches, app promotions, sign-up walls, the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 500</a> and unsafe, adult or offensive content.</p>
-    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter for AI review. Filters can miss things.</p>
+    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter. Jev checks for threats like phishing and dangerous downloads. GPT checks whether the page is suitable for a 13-year-old and meets our sharing rules. Filters can miss things.</p>
     <p class="fine">To swap again, vote or report and wait for another stranger to take your link. A random browser ID keeps you from getting your own link back. We use a handpicked site to start the chain or replace a bad link.</p>
+  </dialog>
+  <dialog id="problem-dialog" aria-labelledby="problem-title">
+    <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    <h2 id="problem-title">Report a problem</h2>
+    <form id="problem-form" name="problem" method="post" action="/" data-netlify="true" netlify-honeypot="bot-field">
+      <input type="hidden" name="form-name" value="problem">
+      <label hidden>Leave this field empty<input name="bot-field" autocomplete="off" tabindex="-1"></label>
+      <label for="problem-message">What went wrong?</label>
+      <textarea id="problem-message" name="message" aria-describedby="problem-note" rows="5" maxlength="1500" required autofocus></textarea>
+      <p id="problem-note" class="fine">This goes privately to the StrangerUpon team. Please leave out personal details. To flag an unsafe link, use “Report this site” after a swap.</p>
+      <button class="action" type="submit">Send report</button>
+    </form>
+    <p id="problem-status" role="status"></p>
   </dialog>
 </body>
 </html>
