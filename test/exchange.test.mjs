@@ -331,6 +331,20 @@ describe('Postgres exchange', () => {
     assert.equal((await pending()).url, a)
   })
 
+  test('an exhausted recovery pool advances past a reported link without handing it off', async () => {
+    await sql`INSERT INTO quarantine (url) VALUES
+      (${seed}), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/')`
+    const next = request('first', a)
+    await assert.rejects(swap(next), {
+      status: 409, message: /reported waiting link was removed/
+    })
+    assert.equal((await pending()).url, a)
+    assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+
+    assert.equal((await swap(request('second', b))).url, a)
+    assert.equal((await pending()).url, b)
+  })
+
   test('cancellation overrides late approval or rejection at any review stage', async () => {
     const original = await pending()
     const next = request('first', a)

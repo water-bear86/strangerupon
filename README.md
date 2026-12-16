@@ -52,7 +52,7 @@ Only submit links you’re comfortable sharing with strangers. The server checks
 
 With fewer than 12 characters of body text, the server also fetches one foreground image or, if none is present, the HTML body background. The same HTTPS, domain, public IP and redirect checks apply to the image. Downloads are limited to 1 MiB each. Both checks reuse JPEG thumbnails up to 512 pixels across. Animated GIFs and WebP images contribute up to three frames from the start, middle and end. The original file and its metadata stay out of both requests.
 
-Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful swap leaves the waiting link in place.
+Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful review leaves the waiting link in place. If every backup for a reported link is unavailable, an approved submission replaces it without handing either link to that visitor.
 
 Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. A report quarantines the exact URL.
 

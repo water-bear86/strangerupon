@@ -6,6 +6,7 @@ export { visitorHash } from './receipt-request.mjs'
 const popular = new Set(ranking)
 const starterSites = ['https://www.firstsounds.org/', 'https://www.gutenberg.org/', 'https://www.fourmilab.ch/earthview/']
 const waitingMessage = 'Your site is still waiting for the next stranger. Come back after they swap.'
+const recoveredMessage = 'The reported waiting link was removed. Your site is waiting for the next stranger.'
 const unavailable = () => new ReviewError(503, 'We couldn’t finish the swap just now. Please try again.')
 const reportedLink = () => new ReviewError(422, 'That link was reported and is blocked. Try another page.')
 const blockedReceipt = status => new ReviewError(status, 'The link from your earlier swap was reported. Try a new swap.')
@@ -182,18 +183,23 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
     // An older link may have changed while waiting. Do not pass on a changed
     // redirect or a reported page. Provider outages leave the exchange untouched.
     const replace = state.flagged || (state.stale && !(await canHandOff(state.url, inspect)))
-    let backup = null
+    let replacement = null
     if (replace) {
       const flagged = await sql`SELECT url FROM quarantine
         WHERE url IN (SELECT jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb))`
       for (const candidate of starterSites) {
         if (candidate === incoming || candidate === state.url || flagged.some(row => row.url === candidate)) continue
         if (await canHandOff(candidate, inspect)) {
-          backup = candidate
+          replacement = candidate
           break
         }
       }
-      if (!backup) throw unavailable()
+      if (!replacement) {
+        if (!state.flagged) throw unavailable()
+        // Passing the reviewed incoming URL as its own replacement asks the
+        // database to advance the queue without handing off the flagged URL.
+        replacement = incoming
+      }
     }
     if (signal.aborted) throw unavailable()
     // exchange_site returns 'ok' for both a new swap and an overlapping replay.
@@ -205,7 +211,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       )
       SELECT e.*, w.revision = w.reviewed AS committed
       FROM exchange_site_input w
-      CROSS JOIN LATERAL exchange_site(${visitor}, ${requestId}, ${incoming}, w.reviewed, ${backup}) e`
+      CROSS JOIN LATERAL exchange_site(${visitor}, ${requestId}, ${incoming}, w.reviewed, ${replacement}) e`
     switch (result.outcome) {
       case 'ok': return { url: result.destination, committed: result.committed }
       case 'vote': // Another tab swapped during review. Re-read its pending receipt.
@@ -214,6 +220,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       case 'duplicate': throw new ReviewError(409, 'Someone just left that very link. Try a different one.')
       case 'rejected': throw reportedLink()
       case 'unavailable': throw blockedReceipt(503)
+      case 'advanced': throw new ReviewError(409, recoveredMessage)
       default: throw unavailable()
     }
   }
