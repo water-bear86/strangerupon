@@ -105,15 +105,22 @@ twq('config','rltx9');
       </a>
     </div>
   </footer>
+  <dialog id="handoff-dialog" aria-labelledby="handoff-title" aria-describedby="handoff-warning handoff-advice">
+    <h2 id="handoff-title">Before you visit</h2>
+    <p id="handoff-warning"><strong id="handoff-host"></strong> was submitted by a stranger. Treat it as an untrusted website.</p>
+    <p id="handoff-advice">Automated checks can miss dangerous behavior, and the site can change after it is checked. Continue only if you trust the destination. Your browser’s safety warnings still apply.</p>
+    <a id="handoff-open" class="action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open website in a new tab</a>
+    <button type="button" id="handoff-close">Stay on StrangerUpon</button>
+  </dialog>
   <dialog id="help-dialog" aria-labelledby="about">
     <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="about">How it works</h2>
-    <p>No account needed. Paste a public website you love. If it passes review, this tab opens the last stranger’s site. Yours waits for the next person.</p>
-    <p>Use Back to vote. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
+    <p>No account needed. Paste a public website you love. If it passes review, you can choose whether to open the last stranger’s site in a new tab. Yours waits for the next person.</p>
+    <p>Return to this tab to vote. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
     <p>After either vote, tap <strong>Take me somewhere else</strong> to visit a site another stranger liked. Keep voting to explore until you’ve seen all the picks. Your link keeps its place while you explore.</p>
-    <p>Upvoted links can stay in the collection. We recheck each new pick before opening it.</p>
+    <p>Upvoted links can stay in the collection. We recheck each new pick before offering it.</p>
     <p>Share something people can read, play or use right away. We skip sales pitches, app promotions, sign-up walls, the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 500</a> and unsafe, adult or offensive content.</p>
-    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter. Jev checks for threats like phishing and dangerous downloads. GPT checks whether the page is suitable for a 13-year-old and meets our sharing rules. Filters can miss things.</p>
+    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter. Jev checks for threats like phishing and dangerous downloads. GPT checks whether the page is suitable for a 13-year-old and meets our sharing rules. Filters can miss things, and sites can change after review, so every destination is shown as untrusted before you choose to open it.</p>
     <p class="fine">To swap again, vote or report and wait for another stranger to take your link. A random browser ID keeps you from getting your own link back. We use a handpicked site to start the chain or replace a bad link.</p>
   </dialog>
   <dialog id="problem-dialog" aria-labelledby="problem-title">

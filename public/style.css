@@ -258,6 +258,18 @@ dialog h2 { margin: 0 32px .5em 0; font: bold 32px/1.1 Georgia, serif; letter-sp
 dialog p { margin-top: 1em; line-height: 1.42; font-size: 17px; letter-spacing: -.015em }
 dialog .fine { font-size: 14px; color: #4c4941 }
 .close { position: absolute; top: 14px; right: 14px; padding: 10px }
+#handoff-dialog { width: min(90vw, 520px) }
+#handoff-host { overflow-wrap: anywhere }
+#handoff-open {
+  width: 100%;
+  margin-top: 1.2em;
+  color: var(--ink);
+  font-size: 18px;
+  text-decoration: none;
+}
+#handoff-open:hover { color: var(--ink); background: #ff6b36; transform: translateY(-1px) }
+#handoff-close { width: 100%; min-height: 44px; margin-top: .55em; text-decoration: underline }
+#handoff-close:hover { color: var(--blue) }
 #problem-message {
   display: block;
   margin-top: .5em;

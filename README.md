@@ -8,7 +8,7 @@ Leave a website for the next stranger. Get one from the stranger before you.
 
 ## How it works
 
-No account is needed. Paste a public HTTPS link. Once it passes review, your tab opens the site the last stranger left. Your link waits for the next person. Use Back to vote on the site you received or report an unsafe link.
+No account is needed. Paste a public HTTPS link. Once it passes review, StrangerUpon shows the last stranger’s hostname and an untrusted-site warning. The destination opens in a separate tab only after you choose it, without an opener or referrer. Your link waits for the next person. Return to the StrangerUpon tab to vote on the site you received or report an unsafe link.
 
 After either vote, choose **Take me somewhere else →** for a site another stranger liked. Each new pick gets its own vote. You can keep exploring while your submission waits. To make another direct swap, choose **Swap another link** once another visitor has taken yours.
 
@@ -54,7 +54,7 @@ With fewer than 12 characters of body text, the server also fetches one foregrou
 
 Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful review leaves the waiting link in place. If every backup for a reported link is unavailable, an approved submission replaces it without handing either link to that visitor.
 
-Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. A report quarantines the exact URL.
+Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. For that reason, review is advisory: every handoff requires an explicit choice from an untrusted-destination warning and opens in a separate, isolated tab. A report quarantines the exact URL.
 
 ## Source guide
 
