@@ -10,14 +10,59 @@ import { castVote } from '../netlify/functions/vote.mjs'
 import { moderate, ReviewError } from '../moderation.mjs'
 import ranking from '../top500.json' with { type: 'json' }
 
-test('excludes all 500 domains and their subdomains on label boundaries', () => {
+test('excludes only the first 100 ranked domains and their subdomains on label boundaries', () => {
   assert.equal(new Set(ranking).size, 500)
-  for (const host of ranking) {
-    assert.throws(() => checkDomain('https://' + host), { status: 422, message: /top 500/ })
+  for (const host of ranking.slice(0, 100)) {
+    assert.throws(() => checkDomain('https://' + host), { status: 422, code: 'popular', message: /top 100/ })
     assert.throws(() => checkDomain('https://one.two.' + host + '/a'), { status: 422 })
+  }
+  for (const host of ranking.slice(100)) {
+    checkDomain('https://' + host)
+    checkDomain('https://one.two.' + host + '/a')
   }
   checkDomain('https://notgoogle.com/')
   checkDomain('https://google.com.museum.org/')
+})
+
+test('a direct publication post is still subject to the DNS filter, redirects and both reviewers', async () => {
+  const post = 'https://examplewriter.substack.com/p/first-article'
+  checkDomain(post)
+  for (const path of ['substack.com/p/article', 'www.substack.com/p/article', 'examplewriter.substack.com/',
+    'examplewriter.substack.com/subscribe', 'a.b.substack.com/p/article']) {
+    checkDomain('https://' + path)
+  }
+  await assert.rejects(checkUrl(post, async () => Response.json({
+    Status: 0, Answer: [{ type: 1, data: '0.0.0.0' }]
+  })), { status: 422, message: /safety filter/ })
+  const calls = []
+  const options = {
+    apiKey: 'fixture', checkUrl: checkDomain,
+    resolveHost: async () => [{ family: 4, address: '93.184.216.34' }],
+    request(config, resolve) {
+      const response = Readable.from([Buffer.from('<main>A long read about ancient maps and navigation.</main>')])
+      response.statusCode = 200
+      response.headers = { 'content-type': 'text/html' }
+      resolve(response)
+      return response
+    },
+    fetchModel: async endpoint => {
+      calls.push(endpoint)
+      if (endpoint.endsWith('/decisions')) return Response.json({ answers: { device: { type: 'choice', choice: 'safe' } } })
+      const content = JSON.stringify({ assessment: { activity: 'no_public_content', verdict: 'not_pg', reason: 'restricted' } })
+      return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+    }
+  }
+  await assert.rejects(moderate(post, options), { status: 422, message: /gated/ })
+  assert.equal(calls.length, 2)
+  options.request = (_, resolve) => {
+    const response = Readable.from([])
+    response.statusCode = 302
+    response.headers = { location: 'https://news.google.com/p/article' }
+    resolve(response)
+    return response
+  }
+  await assert.rejects(moderate(post, options), { status: 422, message: /top 100/ })
+  assert.equal(calls.length, 2)
 })
 
 test('excludes the site, its subdomains and Netlify aliases on label boundaries', () => {
@@ -78,6 +123,9 @@ describe('Postgres exchange', () => {
   const approve = async url => url
   const swap = (request, review = approve) => exchange(sql, request, review)
   const request = (name, url) => ({ visitor: visitorHash(name), requestId: randomUUID(), url })
+  const queued = async () => (await sql`SELECT url FROM swap_queue ORDER BY revision`).map(row => row.url)
+  const vote = ({ visitor, requestId }, choice = 1) =>
+    sql`SELECT * FROM vote_site(${visitor}, ${requestId}, ${choice}::smallint)`
   const a = 'https://museum.org/maps'
   const b = 'https://museum.org/photos'
   const c = 'https://museum.org/sculpture'
@@ -93,6 +141,20 @@ describe('Postgres exchange', () => {
   beforeEach(() => db.exec('BEGIN'))
   afterEach(() => db.exec('ROLLBACK'))
   after(() => db.close())
+
+  test('only the destination framing policy can disable the mobile viewer', async () => {
+    const first = await swap(request('one', a), async (url, options) => {
+      if (url === seed) options.onFrameBlocked(url)
+      return url
+    })
+    assert.equal(first.frameBlocked, true)
+    const second = await swap(request('two', b), async (url, options) => {
+      if (url === b) options.onFrameBlocked(url)
+      return url
+    })
+    assert.equal(second.url, a)
+    assert.equal(second.frameBlocked, undefined)
+  })
 
   test('each visitor receives the previous approved site and retries do not consume another link', async () => {
     const visitor = randomUUID()
@@ -111,12 +173,158 @@ describe('Postgres exchange', () => {
       body: JSON.stringify({ visitor, requestId: first.requestId, vote: 1, host: 'forged.org' })
     }), () => ({ sql }))
     assert.deepEqual(await response.json(), { host: new URL(seed).hostname, vote: 1, score: '1' })
-    await assert.rejects(swap(request(visitor, b), assert.fail), { status: 409, message: /still waiting/ })
     await assert.rejects(swap(request('second', a)), { status: 409 })
     assert.equal((await swap(request('second', b))).url, a)
+    const update = await castVote(new Request('https://strangerupon.test/api/vote', {
+      method: 'POST', headers: { origin: 'https://strangerupon.test', 'content-type': 'application/json' },
+      body: JSON.stringify({ visitor, requestId: first.requestId, vote: -1 })
+    }), () => ({ sql }))
+    assert.equal((await update.json()).vote, -1)
     assert.equal((await swap(first, assert.fail)).url, seed)
     assert.equal((await swap(request(visitor, c))).url, b)
     assert.equal((await pending()).url, c)
+  })
+
+  test('either vote allows an immediate repeat, with FIFO for strangers and no self-swaps', async () => {
+    const first = request('one', a)
+    const second = request('one', b)
+    const third = request('one', c)
+    await swap(first)
+    await assert.rejects(swap(second, assert.fail), { status: 409, message: /Vote/ })
+    await vote(first)
+    const checked = []
+    const repeat = await swap(second, async url => { checked.push(url); return url })
+    assert.ok(repeat.committed)
+    assert.ok(![a, b, seed].includes(repeat.url))
+    assert.deepEqual(checked, [b, repeat.url])
+    assert.deepEqual(await queued(), [a, b])
+    assert.equal((await swap(second, assert.fail)).url, repeat.url)
+    assert.equal((await swap({ ...second, url: null }, assert.fail)).url, repeat.url)
+    await assert.rejects(swap(third, assert.fail), { status: 409, message: /Vote/ })
+    await vote(second, -1)
+    const more = await swap(third)
+    assert.ok(![a, b, c, seed, repeat.url].includes(more.url))
+    assert.deepEqual(await queued(), [a, b, c])
+    const other = request('two', 'https://newcomer.org/')
+    assert.equal((await swap(other)).url, a)
+    await vote(third)
+    // Skip both my earlier links and take the next stranger's submission.
+    const fourth = request('one', 'https://drawings.org/')
+    assert.equal((await swap(fourth)).url, other.url)
+    assert.deepEqual(await queued(), [b, c, fourth.url])
+    assert.equal((await swap(request('three', 'https://stars.org/'))).url, b)
+    assert.equal((await swap(request('four', 'https://birds.org/'))).url, c)
+  })
+
+  test('an immediate swap prefers a reviewed community pick and preserves vote history', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first, -1)
+    const liked = 'https://drawings.org/'
+    const other = request('two', liked)
+    await sql`INSERT INTO receipts (visitor, request_id, destination)
+      VALUES (${other.visitor}, ${other.requestId}, ${liked})`
+    await vote(other)
+    const reviewed = []
+    const second = request('one', b)
+    const result = await swap(second, async (url, { signal }) => {
+      reviewed.push({ url, signal })
+      return url
+    })
+    assert.equal(result.url, liked)
+    assert.deepEqual(reviewed.map(r => r.url), [b, liked])
+    assert.equal(reviewed[0].signal, reviewed[1].signal)
+    assert.deepEqual(await queued(), [a, b])
+    await report(sql, second.visitor, second.requestId)
+    assert.ok(![liked, a, b].includes((await swap(request('one', c))).url))
+    assert.deepEqual(await queued(), [a, b, c])
+    await assert.rejects(swap(request('else', b), assert.fail), { status: 409, code: 'duplicate' })
+    await assert.rejects(swap(request('else', 'https://redirect.org/'), async () => b), { status: 409, code: 'duplicate' })
+    assert.deepEqual(await queued(), [a, b, c])
+  })
+
+  test('a community pick reported during review is skipped without consuming anyone’s previous submission', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first, -1)
+    const liked = 'https://drawings.org/'
+    const other = request('two', liked)
+    await sql`INSERT INTO receipts (visitor, request_id, destination)
+      VALUES (${other.visitor}, ${other.requestId}, ${liked})`
+    await vote(other)
+    let inspected = 0
+    const result = await swap(request('one', b), async url => {
+      if (url === liked) {
+        inspected++
+        await report(sql, other.visitor, other.requestId)
+      }
+      return url
+    })
+    assert.equal(inspected, 1)
+    assert.ok(![a, b, liked].includes(result.url))
+    assert.deepEqual(await queued(), [a, b])
+  })
+
+  test('repeat retries, parallel tabs and moderation failures cannot add duplicate links or votes', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first)
+    const second = request('one', b)
+    for (const status of [422, 503]) {
+      await assert.rejects(swap(second, async url => {
+        if (url === b) return url
+        throw new ReviewError(status, 'unavailable')
+      }), { status: 503 })
+      assert.deepEqual(await queued(), [a])
+      assert.equal((await sql`SELECT * FROM receipts WHERE vote IS NULL`).length, 0)
+    }
+    const [r1, r2] = await Promise.all([swap(second), swap(second)])
+    assert.equal(r1.url, r2.url)
+    assert.equal([r1, r2].filter(r => r.committed).length, 1)
+    await vote(second)
+    const third = request('one', c)
+    const winner = request('one', 'https://other.org/')
+    await assert.rejects(swap(third, async url => {
+      if (url === c) await swap(winner)
+      return url
+    }), error => error.status === 409 && error.receipt?.id === winner.requestId)
+    assert.deepEqual(await queued(), [a, b, winner.url])
+    assert.equal((await sql`SELECT * FROM receipts WHERE vote IS NULL`).length, 1)
+  })
+
+  test('a stranger arriving during fallback review takes the earlier link and supplies the new handoff', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first)
+    const checked = []
+    const result = await swap(request('one', b), async url => {
+      checked.push(url)
+      if (url !== b) assert.equal((await swap(request('two', c))).url, a)
+      return url
+    })
+    assert.equal(result.url, c)
+    assert.equal(checked.length, 2)
+    assert.deepEqual(await queued(), [b])
+  })
+
+  test('earlier submissions keep their review time and are excluded from independent discoveries', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first)
+    await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
+    await swap(request('one', b))
+    const viewer = request('viewer', c)
+    const another = request('another', a)
+    await sql`INSERT INTO receipts (visitor, request_id, destination) VALUES
+      (${viewer.visitor}, ${viewer.requestId}, ${seed}), (${another.visitor}, ${another.requestId}, ${a})`
+    await vote(viewer, -1)
+    await vote(another)
+    assert.deepEqual(await sql`SELECT * FROM next_discovery(${viewer.visitor}, ${viewer.requestId}, NULL)`, [])
+    const checked = []
+    const result = await swap(request('two', c), async url => { checked.push(url); return url })
+    assert.deepEqual(checked, [c, a])
+    assert.equal(result.url, a)
+    assert.deepEqual(await queued(), [b, c])
   })
 
   test('a lost response can be recovered without resubmitting a URL or consuming a second link', async () => {
@@ -248,11 +456,58 @@ describe('Postgres exchange', () => {
     assert.equal((await pending()).url, b)
   })
 
-  test('failed device or content checks cannot commit a swap or create a receipt', async () => {
+  test('a reported URL is stopped before a redirect or sampled image is fetched', async t => {
+    const original = await pending()
+    await sql`INSERT INTO quarantine (url) VALUES (${b})`
+    const dns = t.mock.method(globalThis, 'fetch', async () => Response.json({
+      Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }]
+    }))
+    for (const via of ['redirect', 'image', 'image redirect']) {
+      const paths = []
+      const review = (url, options) => moderate(url, {
+        ...options, apiKey: 'fixture', fetchModel: assert.fail,
+        resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+        request(config, resolve) {
+          paths.push(config.path)
+          const redirect = via === 'redirect' || config.path === '/art.gif'
+          const src = via === 'image' ? b : '/art.gif'
+          const response = Readable.from([Buffer.from('<img src="' + src + '">')])
+          response.statusCode = redirect ? 302 : 200
+          response.headers = redirect ? { location: b + '?utm_source=share' } : { 'content-type': 'text/html' }
+          resolve(response)
+          return response
+        }
+      })
+      await assert.rejects(swap(request('first', a), review), { status: 422, message: /reported/ })
+      assert.deepEqual(paths, via === 'image redirect' ? ['/maps', '/art.gif'] : ['/maps'])
+      assert.deepEqual(await pending(), original)
+    }
+    assert.equal(dns.mock.callCount(), 4)
+    assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+  })
+
+  test('an unavailable quarantine check stops the review before fetching a second URL', async t => {
+    const original = await pending()
+    const dns = t.mock.method(globalThis, 'fetch', assert.fail)
+    const failLookup = (strings, ...values) => {
+      if (strings[0].startsWith('SELECT 1 FROM quarantine')) throw new Error('database offline')
+      return sql(strings, ...values)
+    }
+    await assert.rejects(exchange(failLookup, request('first', a), async (url, options) => {
+      await options.checkUrl(b)
+      return url
+    }), { status: 503, message: 'We couldn’t finish the swap just now. Please try again.' })
+    assert.equal(dns.mock.callCount(), 0)
+    assert.deepEqual(await pending(), original)
+    assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+  })
+
+  test('failed device, content or discovery checks cannot commit a swap or create a receipt', async () => {
     const original = await pending()
     const next = request('first', a)
-    for (const failure of ['unsafe', 'cant_tell', 'outage', 'offensive']) {
+    for (const failure of ['unsafe', 'cant_tell', 'outage', 'offensive', 'routine_info']) {
       const calls = []
+      const reachesGPT = failure === 'offensive' || failure === 'routine_info'
       await assert.rejects(swap(next, (url, { signal }) => moderate(url, {
         apiKey: 'fixture', signal, checkUrl: checkDomain,
         resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
@@ -267,14 +522,16 @@ describe('Postgres exchange', () => {
           calls.push(endpoint)
           if (endpoint.endsWith('/decisions')) {
             if (failure === 'outage') return new Response(null, { status: 503 })
-            const choice = failure === 'offensive' ? 'safe' : failure
+            const choice = reachesGPT ? 'safe' : failure
             return Response.json({ answers: { device: { type: 'choice', choice } } })
           }
-          const content = JSON.stringify({ activity: 'other_public_content', verdict: 'not_pg', reason: 'offensive' })
+          const content = JSON.stringify({ assessment: failure === 'routine_info'
+            ? { activity: 'routine_info', verdict: 'pg', reason: 'none' }
+            : { activity: 'collection', verdict: 'not_pg', reason: 'offensive' } })
           return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
         }
       })), { status: failure === 'outage' ? 503 : 422 })
-      assert.equal(calls.length, failure === 'offensive' ? 2 : 1)
+      assert.equal(calls.length, reachesGPT ? 2 : 1)
       assert.deepEqual(await pending(), original)
       assert.deepEqual(await sql`SELECT * FROM receipts`, [])
     }
@@ -343,6 +600,38 @@ describe('Postgres exchange', () => {
 
     assert.equal((await swap(request('second', b))).url, a)
     assert.equal((await pending()).url, b)
+  })
+
+  test('recovery consumes just the reported oldest pick and preserves newer submissions', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first, -1)
+    await swap(request('one', b))
+    assert.deepEqual(await queued(), [a, b])
+    const next = request('two', c)
+    await sql`INSERT INTO quarantine (url) VALUES (${a})`
+    await assert.rejects(swap(next, async url => {
+      if (url === c) return url
+      throw new ReviewError(503, 'reviewer unavailable')
+    }), { status: 503 })
+    assert.deepEqual(await queued(), [a, b])
+    await sql`INSERT INTO quarantine (url) VALUES
+      ('https://www.firstsounds.org/'), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/')`
+    await assert.rejects(swap(next), { status: 409, code: 'advanced' })
+    assert.deepEqual(await queued(), [b, c])
+    assert.deepEqual(await sql`SELECT * FROM receipts WHERE visitor = ${next.visitor}`, [])
+  })
+
+  test('the locked recovery check refuses stale revisions or a pick with no report', async () => {
+    const next = request('one', a)
+    const { revision } = await pending()
+    const recover = expected => sql`SELECT * FROM exchange_site(${next.visitor}, ${next.requestId},
+      ${a}, ${expected}, ${a}, false)`
+    assert.equal((await recover(revision))[0].outcome, 'retry')
+    await sql`INSERT INTO quarantine (url) VALUES (${seed})`
+    assert.equal((await recover(Number(revision) + 1))[0].outcome, 'retry')
+    assert.deepEqual(await queued(), [seed])
+    assert.deepEqual(await sql`SELECT * FROM receipts`, [])
   })
 
   test('cancellation overrides late approval or rejection at any review stage', async () => {

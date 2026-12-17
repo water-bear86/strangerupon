@@ -1,0 +1,364 @@
+// Keep visitor and voting data on StrangerUpon. Never pass it to a destination.
+window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches
+  const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches && !navigator.standalone
+  const pin = document.querySelector('#pin')
+  const field = document.querySelector('#url')
+  const pinKey = 'su-pin-votes'
+  const tip = document.querySelector('#return-tip')
+  const pip = window.documentPictureInPicture
+  let panel
+  let remote
+  let opening = false
+  let state = {}
+  let viewer
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Private browsing may disable workers. Online swaps still work.
+    })
+  }
+
+  if (desktop) {
+    tip.textContent = 'Check the address, then choose whether to open the site in a new tab. Close that tab to come back and vote.'
+    if (pip?.requestWindow) {
+      tip.textContent = 'Select the URL field to pin the vote controls. Check the address and choose Open site to visit in a new tab. Vote or choose “Take me somewhere else” to pin the controls again. Press Return to come back. Uncheck “Pin Vote Controls?” to turn pinning off.'
+      try { pin.checked = localStorage.getItem(pinKey) !== 'off' }
+      catch { pin.checked = true }
+      document.querySelector('#pin-option').hidden = false
+      field.addEventListener('focus', pinControls)
+      field.addEventListener('click', pinControls)
+      pin.addEventListener('change', () => {
+        try { localStorage.setItem(pinKey, pin.checked ? 'on' : 'off') }
+        catch { /* The checkbox still works for this page without storage. */ }
+        if (pin.checked) openRemote()
+        else remote?.win.close()
+      })
+      window.addEventListener('storage', event => {
+        if (event.key !== pinKey) return
+        pin.checked = event.newValue !== 'off'
+        if (!pin.checked) remote?.win.close()
+      })
+    }
+  } else {
+    if (!standalone) offerInstall()
+    else tip.textContent = 'Close the site you visit or switch back to StrangerUpon to vote.'
+    const dialog = document.querySelector('#viewer')
+    if (dialog?.showModal && 'sandbox' in document.createElement('iframe')) {
+      viewer = mobileViewer(dialog)
+      tip.textContent = 'On mobile, choose “Open with vote controls” to vote in the top bar, then tap “Take me somewhere else”. Tap the flag to report a site or × to return. If a page doesn’t work, tap “Open site”. Turn off “Keep vote controls on screen” to use new tabs only.'
+    }
+  }
+
+  if (desktop && location.hash === '#vote-controls') {
+    const root = document.createElement('section')
+    root.className = 'remote'
+    document.body.classList.add('compact')
+    document.body.append(root)
+    panel = buildControls(window, root)
+  }
+
+  function returnHome() {
+    if (panel) {
+      panel.root.remove()
+      panel = null
+      document.body.classList.remove('compact')
+      history.replaceState(null, '', '/')
+      if (window.innerWidth < 600) {
+        window.resizeTo(Math.min(1024, screen.availWidth), Math.min(820, screen.availHeight))
+      }
+      document.querySelector('#help').focus()
+    }
+    window.focus()
+  }
+
+  function offerInstall() {
+    const install = document.querySelector('#install')
+    const dialog = document.querySelector('#install-dialog')
+    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    if (apple) {
+      document.querySelector('#install-steps').textContent =
+        'In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered, then tap Add.'
+    }
+    let prompt
+    install.hidden = !(apple || /Android/.test(navigator.userAgent))
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault()
+      prompt = event
+      install.hidden = false
+    })
+    window.addEventListener('appinstalled', () => {
+      install.hidden = true
+      dialog.close()
+    })
+    install.addEventListener('click', async () => {
+      if (prompt) {
+        const event = prompt
+        prompt = null
+        try {
+          await event.prompt()
+          return
+        } catch { /* Fall through to manual instructions. */ }
+      }
+      dialog.showModal()
+    })
+  }
+
+  function mobileViewer(dialog) {
+    const toggle = document.querySelector('#viewer-enabled')
+    const key = 'su-mobile-viewer'
+    const host = dialog.querySelector('#viewer-host')
+    const open = dialog.querySelector('#viewer-open')
+    const report = dialog.querySelector('#viewer-report')
+    const go = dialog.querySelector('#viewer-next')
+    const status = dialog.querySelector('#viewer-status')
+    const content = dialog.querySelector('#viewer-content')
+    const votes = dialog.querySelectorAll('.vote')
+    let currentId
+
+    document.querySelector('#viewer-option').hidden = false
+    try { toggle.checked = localStorage.getItem(key) !== 'off' }
+    catch { toggle.checked = true }
+    toggle.addEventListener('change', () => {
+      try { localStorage.setItem(key, toggle.checked ? 'on' : 'off') }
+      catch { /* The preference still works for this page. */ }
+      if (!state.receipt && !state.busy) notify(toggle.checked
+        ? 'Vote in the top bar as you explore.' : 'Return to StrangerUpon to vote.', false)
+    })
+
+    function active() {
+      return dialog.open && !state.busy && currentId && currentId === state.receipt?.id
+    }
+    for (const button of votes) {
+      button.addEventListener('click', () => {
+        if (active()) vote(Number(button.value), currentId, false)
+      })
+    }
+    go.addEventListener('click', () => {
+      if (active() && canExplore()) explore(currentId)
+    })
+    report.addEventListener('click', () => {
+      if (!active()) return
+      dialog.close()
+      document.querySelector('#report').click()
+    })
+    function clear() {
+      currentId = null
+      content.replaceChildren()
+      open.removeAttribute('href')
+      host.textContent = status.textContent = ''
+    }
+    dialog.addEventListener('close', () => {
+      // A new pick may already have opened in this dialog.
+      if (!dialog.open) clear()
+    })
+
+    function update() {
+      if (!dialog.open) return
+      if (currentId !== state.receipt?.id) {
+        dialog.close()
+        clear()
+        return
+      }
+      for (const button of votes) {
+        button.disabled = state.busy
+        button.setAttribute('aria-pressed', String(state.receipt.vote === Number(button.value)))
+      }
+      report.disabled = go.disabled = state.busy
+      go.hidden = !canExplore()
+      status.textContent = state.busy ? 'One moment…' : state.notice || ''
+    }
+
+    function show(destination) {
+      if (!toggle.checked || !state.receipt || destination.protocol !== 'https:' ||
+          destination.origin === location.origin || destination.hostname !== state.receipt.host) return false
+      try {
+        const frame = document.createElement('iframe')
+        // A new, isolated document for each pick. No forms, popups, top-level
+        // navigation, same-origin privileges, or access to the voting receipt.
+        frame.setAttribute('sandbox', 'allow-scripts')
+        frame.referrerPolicy = 'no-referrer'
+        frame.title = 'Website shared by a stranger — ' + destination.hostname
+        frame.src = destination.href
+        currentId = state.receipt.id
+        host.textContent = destination.hostname
+        open.href = destination.href
+        content.replaceChildren(frame)
+        if (!dialog.open) dialog.showModal()
+        update()
+        return true
+      } catch {
+        if (dialog.open) dialog.close()
+        clear()
+        return false
+      }
+    }
+    return { show, update, toggle }
+  }
+
+  function styleWindow(doc) {
+    doc.documentElement.lang = 'en'
+    try {
+      // A blank window may defer stylesheet requests while it is backgrounded.
+      // Use only our own loaded rules, with a sheet owned by the new document.
+      const source = document.querySelector('link[href="/style.css"]').sheet
+      const sheet = new doc.defaultView.CSSStyleSheet()
+      sheet.replaceSync(Array.from(source.cssRules, rule => rule.cssText).join('\n'))
+      doc.adoptedStyleSheets = [sheet]
+    } catch {
+      const link = doc.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = new URL('/style.css', location.origin).href
+      doc.head.append(link)
+    }
+  }
+
+  function pinControls() {
+    if (!desktop || !pip?.requestWindow || state.busy || !pin.checked ||
+        navigator.userActivation?.isActive === false) return
+    openRemote()
+  }
+
+  function buildControls(win, root) {
+    const doc = win.document
+    const host = doc.createElement('strong')
+    const status = doc.createElement('p')
+    status.setAttribute('role', 'status')
+    const controls = document.querySelector('.choices').cloneNode(true)
+    controls.querySelector('#score').remove()
+    const go = document.querySelector('#elsewhere').cloneNode(true)
+    if (win === window) {
+      // This copy shares a document with the full, hidden voting page.
+      go.removeAttribute('id')
+      controls.querySelector('#thumb').id = 'compact-thumb'
+      controls.querySelector('use').setAttribute('href', '#compact-thumb')
+    }
+    for (const button of controls.querySelectorAll('.vote')) {
+      button.addEventListener('click', () => {
+        if (!state.busy && state.receipt) vote(Number(button.value), state.receipt.id, win === window)
+      })
+    }
+    const back = doc.createElement('button')
+    back.className = 'return'
+    back.textContent = 'Return'
+    back.addEventListener('click', returnHome)
+    controls.append(back)
+    go.addEventListener('click', () => {
+      if (canExplore() && !state.busy) explore(state.receipt.id)
+    })
+    const offer = doc.createElement('div')
+    offer.className = 'remote-offer'
+    const open = doc.createElement('a')
+    open.className = 'action'
+    open.target = '_blank'
+    open.rel = 'noopener noreferrer'
+    open.referrerPolicy = 'no-referrer'
+    open.textContent = 'Open site ↗'
+    open.addEventListener('click', accept)
+    const decline = doc.createElement('button')
+    decline.textContent = 'Stay'
+    decline.className = 'return'
+    decline.addEventListener('click', stay)
+    offer.append(open, decline)
+    root.append(host, controls, status, go, offer)
+    return { win, root, host, controls, status, go, offer, open }
+  }
+
+  async function openRemote() {
+    if (opening || (remote && !remote.win.closed)) return
+    opening = true
+    let win
+    try {
+      win = await pip.requestWindow({ width: 322, height: 150 })
+      if (!pin.checked) return win.close()
+      const doc = win.document
+      styleWindow(doc)
+      doc.title = 'StrangerUpon'
+      doc.body.className = 'remote'
+      remote = buildControls(win, doc.body)
+      win.addEventListener('pagehide', () => {
+        if (remote?.win === win) {
+          remote = null
+          render()
+        }
+      }, { once: true })
+      render()
+    } catch {
+      win?.close()
+      if (pin.checked && !state.busy) {
+        pin.checked = false
+        notify('Couldn’t pin the controls. Return to this tab to vote.')
+      }
+    } finally {
+      opening = false
+      // Keep the caret and selection. Never pull focus away from a different
+      // control someone picked while the browser was creating the window.
+      if (!state.busy && !field.form.hidden &&
+          (document.activeElement === field || document.activeElement === pin)) {
+        window.focus()
+        field.focus({ preventScroll: true })
+      }
+    }
+  }
+
+  function canExplore() {
+    const value = state.receipt?.vote
+    return state.canExplore && (value === 1 || value === -1)
+  }
+
+  function render() {
+    viewer?.update()
+    const pinned = !!remote && !remote.win.closed
+    if (panel) {
+      panel.root.classList.toggle('pinned', pinned)
+      if (pinned) {
+        panel.host.textContent = 'Vote controls pinned'
+        panel.host.hidden = false
+        panel.controls.hidden = false
+        panel.status.hidden = panel.go.hidden = panel.offer.hidden = true
+      } else {
+        renderControls(panel)
+      }
+    }
+    if (pinned) renderControls(remote)
+  }
+
+  function renderControls(remote) {
+    const { receipt: current, busy, notice, openLink } = state
+    remote.host.textContent = current?.host || 'StrangerUpon'
+    remote.host.title = remote.host.textContent
+    remote.offer.hidden = !openLink
+    remote.controls.hidden = !!openLink
+    if (openLink) {
+      remote.go.hidden = true
+      remote.host.hidden = remote.status.hidden = false
+      remote.status.textContent = 'Untrusted website from a stranger. It can change after review.'
+      remote.open.href = openLink
+      return
+    }
+    for (const button of remote.controls.querySelectorAll('.vote')) {
+      button.disabled = busy || !current
+      button.setAttribute('aria-pressed', String(current?.vote === Number(button.value)))
+    }
+    remote.go.hidden = !canExplore()
+    remote.go.disabled = busy
+    const hint = current ? 'Worth a visit? Cast your vote.' : 'Swap a link to start.'
+    remote.status.textContent = notice || (busy ? 'One moment…' : hint)
+    // Share the bottom row between the prompt and the next action. A failed
+    // request keeps the retry button available alongside its explanation.
+    remote.status.hidden = !notice && !remote.go.hidden
+    remote.host.hidden = !!notice && !remote.go.hidden
+  }
+
+  return {
+    get canView() { return !!viewer?.toggle.checked },
+    pinControls,
+    showPick: viewer?.show,
+    get welcome() { return viewer?.toggle.checked ? 'Vote in the top bar as you explore.' : '' },
+    sync(snapshot) {
+      state = snapshot
+      render()
+    }
+  }
+}

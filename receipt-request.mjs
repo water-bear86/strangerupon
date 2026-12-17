@@ -5,27 +5,36 @@ export function visitorHash(id) {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+export const isRequestId = value => typeof value === 'string' && uuid.test(value)
 export const reply = (data, status = 200) => Response.json(data, {
   status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }
 })
 
-export async function readReceipt(req) {
+export async function readJson(req) {
   if (req.method !== 'POST' || req.headers.get('origin') !== new URL(req.url).origin ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-    return reply({ error: 'Please swap from StrangerUpon.' }, 403)
+    return reply({ error: 'Please use StrangerUpon to send this request.' }, 403)
   }
   const invalid = () => reply({ error: 'Please refresh and try again.' }, 400)
   if (Number(req.headers.get('content-length')) > 8192) return invalid()
   try {
     const body = await req.text()
-    if (body.length > 8192) return invalid()
+    if (Buffer.byteLength(body) > 8192) return invalid()
     const data = JSON.parse(body)
-    if (typeof data?.visitor !== 'string' || typeof data.requestId !== 'string' ||
-        !uuid.test(data.visitor) || !uuid.test(data.requestId)) return invalid()
-    const twclid = typeof data.twclid === 'string' && /^[a-zA-Z0-9_-]{1,512}$/.test(data.twclid)
-      ? data.twclid : undefined
-    return { visitor: visitorHash(data.visitor), requestId: data.requestId, vote: data.vote, url: data.url, twclid }
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : invalid()
   } catch {
     return invalid()
   }
+}
+
+export async function readReceipt(req) {
+  const data = await readJson(req)
+  if (data instanceof Response) return data
+  if (!isRequestId(data.visitor) || !isRequestId(data.requestId)) {
+    return reply({ error: 'Please refresh and try again.' }, 400)
+  }
+  const twclid = typeof data.twclid === 'string' && /^[a-zA-Z0-9_-]{1,512}$/.test(data.twclid)
+    ? data.twclid : undefined
+  return { visitor: visitorHash(data.visitor), requestId: data.requestId, vote: data.vote, url: data.url, twclid,
+    category: data.category, followUp: data.followUp }
 }

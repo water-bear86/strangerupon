@@ -4,14 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fff8e6">
-  <meta name="description" content="Share a website you love and visit the one the last stranger left. One anonymous swap at a time.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="StrangerUpon">
+  <meta name="description" content="Share a website you love and visit one a stranger left. One anonymous swap at a time.">
   <title>StrangerUpon — Swap websites with a stranger</title>
   <link rel="canonical" href="https://strangerupon.online/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://strangerupon.online/">
   <meta property="og:site_name" content="StrangerUpon">
   <meta property="og:title" content="StrangerUpon">
-  <meta property="og:description" content="Leave a website for the next stranger. Get one from the stranger before you.">
+  <meta property="og:description" content="Leave a website for the next stranger. Discover one a stranger left for you.">
   <meta property="og:image" content="https://strangerupon.online/social-card.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -20,18 +23,21 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@strangerupon">
   <meta name="twitter:title" content="StrangerUpon">
-  <meta name="twitter:description" content="Leave a website for the next stranger. Get one from the stranger before you.">
+  <meta name="twitter:description" content="Leave a website for the next stranger. Discover one a stranger left for you.">
   <meta name="twitter:image" content="https://strangerupon.online/social-card.png">
   <meta name="twitter:image:alt" content="Two smiling strangers, one orange and one blue, pass a paper airplane above the StrangerUpon wordmark.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23ff541c'/%3E%3Cpath d='M6 11h20l-5-5M26 21H6l5 5' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
+  <script src="/companion.js" defer></script>
   <script src="/app.js" defer></script>
 <!-- X conversion tracking base code -->
 <script>
+if (location.hash !== '#vote-controls') {
 !function(e,t,n,s,u,a){e.twq||(s=e.twq=function(){s.exe?s.exe.apply(s,arguments):s.queue.push(arguments);
 },s.version='1.1',s.queue=[],u=t.createElement(n),u.async=!0,u.src='https://static.ads-twitter.com/uwt.js',
 a=t.getElementsByTagName(n)[0],a.parentNode.insertBefore(u,a))}(window,document,'script');
 twq('config','rltx9');
+}
 </script>
 <!-- End X conversion tracking base code -->
 </head>
@@ -48,7 +54,7 @@ twq('config','rltx9');
   </header>
   <main>
     <h1><img src="/strangerupon.webp" alt="StrangerUpon" width="1983" height="793" fetchpriority="high"></h1>
-    <p class="intro">Leave a website for the next stranger.<br>Get one from the stranger before you.</p>
+    <p class="intro">Leave a website for the next stranger.<br>Discover one a stranger left for you.</p>
     <div id="next" hidden>
       <button type="button" id="elsewhere" class="action">Take me somewhere else <span aria-hidden="true">→</span></button>
       <button type="button" id="another" aria-controls="swap">Swap another link</button>
@@ -77,10 +83,22 @@ twq('config','rltx9');
       </div>
       <div class="feedback">
         <span>Vote to keep exploring.</span>
-        <button type="button" id="report">Report this site</button>
+        <button type="button" id="report" aria-haspopup="dialog" aria-controls="site-dialog">Report this site</button>
       </div>
     </section>
-    <p id="status" role="status" aria-live="polite">Links are checked by AI before you swap.</p>
+    <label id="pin-option" hidden>
+      <input type="checkbox" id="pin" checked autocomplete="off">
+      Pin Vote Controls?
+    </label>
+    <label id="viewer-option" hidden>
+      <input type="checkbox" id="viewer-enabled" checked autocomplete="off">
+      Keep vote controls on screen
+    </label>
+    <p id="status" role="status" aria-live="polite">Swap a link. Explore a site. Come back and vote.</p>
+    <button type="button" class="tool" id="install" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+      Add to Home Screen
+    </button>
     <noscript>Please enable JavaScript to swap websites.</noscript>
   </main>
   <footer>
@@ -89,10 +107,11 @@ twq('config','rltx9');
       @strangerupon
     </a>
     <div id="support">
-      <a href="https://pump.fun/coin/HxxVp5ym79MY2H9mnHtD47seybXoUw6VfvBimp4LpDR6" target="_blank" rel="noopener noreferrer">Support the project at pump.fun</a>
-      <textarea id="token-address" aria-label="StrangerUpon token address" rows="1" readonly spellcheck="false" autocapitalize="off">HxxVp5ym79MY2H9mnHtD47seybXoUw6VfvBimp4LpDR6</textarea>
-      <button type="button" id="copy-token" aria-label="Copy StrangerUpon token address">Copy</button>
-      <span id="copy-status" role="status" class="sr-only"></span>
+      <span>Support the project</span>
+      <div class="support-bar">
+        <span aria-hidden="true">With a little help from strangers like you</span>
+        <strong>COMING SOON</strong>
+      </div>
     </div>
     <div class="community">
       <a href="https://github.com/water-bear86/strangerupon" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
@@ -106,35 +125,126 @@ twq('config','rltx9');
     </div>
   </footer>
   <dialog id="handoff-dialog" aria-labelledby="handoff-title" aria-describedby="handoff-warning handoff-advice">
-    <h2 id="handoff-title">Before you visit</h2>
+    <h2 id="handoff-title" tabindex="-1" autofocus>Before you visit</h2>
     <p id="handoff-warning"><strong id="handoff-host"></strong> was submitted by a stranger. Treat it as an untrusted website.</p>
     <p id="handoff-advice">Automated checks can miss dangerous behavior, and the site can change after it is checked. Continue only if you trust the destination. Your browser’s safety warnings still apply.</p>
+    <button type="button" id="handoff-view" class="action" hidden>Open with vote controls</button>
     <a id="handoff-open" class="action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open website in a new tab</a>
     <button type="button" id="handoff-close">Stay on StrangerUpon</button>
+  </dialog>
+  <dialog id="viewer" aria-label="StrangerUpon site viewer">
+    <div class="viewer-bar">
+      <a id="viewer-open" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+        <strong id="viewer-host"></strong>
+        <span>Open site ↗</span>
+      </a>
+      <button type="button" class="vote" value="1" aria-label="Upvote" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#thumb"/></svg>
+      </button>
+      <button type="button" class="vote" value="-1" aria-label="Downvote" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#thumb" transform="rotate(180 12 12)"/></svg>
+      </button>
+      <button type="button" id="viewer-report" aria-label="Report this site" aria-haspopup="dialog" aria-controls="site-dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4c5-5 9 4 15-1v11c-6 5-10-4-15 1"/></svg>
+      </button>
+      <button type="button" class="close" aria-label="Return to StrangerUpon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+      </button>
+    </div>
+    <button type="button" id="viewer-next" class="action" hidden>Take me somewhere else <span aria-hidden="true">→</span></button>
+    <div id="viewer-status" role="status"></div>
+    <div id="viewer-content"></div>
+  </dialog>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    <h2 id="install-title">Add to Home Screen</h2>
+    <p id="install-steps">Open Chrome’s menu. Choose <strong>Install and create shortcut</strong>, then <strong>Install</strong>. Some phones call this <strong>Add to Home screen</strong>.</p>
+    <p>Start your next swap from the StrangerUpon icon. Vote in the top bar, or return to the app if your pick opens separately.</p>
   </dialog>
   <dialog id="help-dialog" aria-labelledby="about">
     <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="about">How it works</h2>
-    <p>No account needed. Paste a public website you love. If it passes review, you can choose whether to open the last stranger’s site in a new tab. Yours waits for the next person.</p>
-    <p>Return to this tab to vote. Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours. Report unsafe sites instead.</p>
-    <p>After either vote, tap <strong>Take me somewhere else</strong> to visit a site another stranger liked. Keep voting to explore until you’ve seen all the picks. Your link keeps its place while you explore.</p>
-    <p>Upvoted links can stay in the collection. We recheck each new pick before offering it.</p>
-    <p>Share something people can read, play or use right away. We skip sales pitches, app promotions, sign-up walls, the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 500</a> and unsafe, adult or offensive content.</p>
-    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter. Jev checks for threats like phishing and dangerous downloads. GPT checks whether the page is suitable for a 13-year-old and meets our sharing rules. Filters can miss things, and sites can change after review, so every destination is shown as untrusted before you choose to open it.</p>
-    <p class="fine">To swap again, vote or report and wait for another stranger to take your link. A random browser ID keeps you from getting your own link back. We use a handpicked site to start the chain or replace a bad link.</p>
+    <div class="guide">
+      <section id="how-to" aria-labelledby="guide-title">
+        <h3 id="guide-title">How-to videos</h3>
+        <button type="button" data-clip="swap" data-steps="Paste a public link and choose Swap. Check the address and decide whether to open your pick. On desktop, close the new tab to vote.">Swap a link</button>
+        <button type="button" data-clip="vote" data-steps="Choose a thumb to vote. The number is the site’s net score. Switch thumbs to change your vote, or choose Swap another link to share a new site.">Vote and change your vote</button>
+        <button type="button" data-clip="pin" data-steps="Select the URL field to pin the floating controls on supported desktops. Paste a link, swap and vote while you browse. Press Return to go back or uncheck Pin Vote Controls? to turn off pinning.">Pin the vote controls</button>
+        <button type="button" data-clip="explore" data-steps="Vote in the floating window, then choose Take me somewhere else. Check the address and choose Open site to visit in a new tab. Vote again to keep going without returning to StrangerUpon or pasting another link.">Explore from the popup</button>
+        <button type="button" data-clip="iphone" data-steps="In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered. Tap Add and start from the new icon. Vote in the top bar or return to the app to vote.">Use it on iPhone</button>
+        <button type="button" data-clip="android" data-steps="Tap Add to Home Screen and follow the prompt. If needed, use Chrome’s menu, then Install and create shortcut, then Install. Launch from the icon. Vote in the top bar or return to the app to vote.">Use it on Android</button>
+        <button type="button" data-clip="recover" data-steps="If you missed a swap or dismissed the warning, choose Recover my swap in the original tab. Check the address before opening the site.">Recover a missed swap</button>
+        <button type="button" data-clip="report" data-steps="Close the site. Back on the voting screen, select Report this site, choose a reason and press Report and block link. You don’t need to vote or reopen the site.">Report an unsafe site</button>
+        <button type="button" data-clip="feedback" data-steps="Select I think I found a problem. Choose a topic, describe what happened without personal details or unsafe links, then choose Send report.">Send private feedback</button>
+      </section>
+      <article>
+    <p>No account needed. Paste a public website you love. Once it passes review, check the address a stranger left and decide whether to visit. Your link joins the queue for someone else.</p>
+    <p id="return-tip">Close the new tab to return here and vote.</p>
+    <p>Thumbs up adds one point, thumbs down takes one away. You can change your vote for 24 hours.</p>
+    <p>If a page looks unsafe, return here and choose <strong>Report this site</strong>. That blocks the link. You don’t need to reopen it or send a screenshot.</p>
+    <p>After either vote, choose <strong>Swap another link</strong> right away or <strong>Take me somewhere else</strong> to visit a site another stranger liked. The floating window also offers <strong>Take me somewhere else</strong> after each vote. Your earlier links keep their place.</p>
+    <p>Upvoted links can stay in the collection. We recheck each new pick before opening it.</p>
+    <p>Link straight to a story, game, gallery or tool a stranger can explore. We skip noticeboards, directories, stores, self-promotion, sign-up walls, the <a href="https://tranco-list.eu/" target="_blank" rel="noopener noreferrer">Tranco top 100</a> and unsafe, adult or offensive content.</p>
+    <p>Share only public links. We check the domain with Cloudflare and send the URL, page excerpts and sometimes image samples to OpenRouter. Jev checks for threats like phishing and dangerous downloads. GPT checks whether the page is suitable for a 13-year-old and meets our sharing rules. Filters can miss things.</p>
+    <p class="fine">A random browser ID keeps you from getting your own links back. If only your links are waiting, we look for a site another stranger liked. We also keep handpicked sites as backups.</p>
+      </article>
+    </div>
+    <section id="walkthrough" hidden>
+      <button type="button" id="all-videos">← All videos</button>
+      <video controls playsinline preload="none" aria-describedby="steps"></video>
+      <p id="steps"></p>
+      <p id="video-error" role="status" hidden>Video unavailable. Follow the steps above or try again when connected.</p>
+    </section>
   </dialog>
   <dialog id="problem-dialog" aria-labelledby="problem-title">
     <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
     <h2 id="problem-title">Report a problem</h2>
-    <form id="problem-form" name="problem" method="post" action="/" data-netlify="true" netlify-honeypot="bot-field">
-      <input type="hidden" name="form-name" value="problem">
+    <form id="problem-form" method="post" action="/api/tickets" autocomplete="off">
       <label hidden>Leave this field empty<input name="bot-field" autocomplete="off" tabindex="-1"></label>
-      <label for="problem-message">What went wrong?</label>
-      <textarea id="problem-message" name="message" aria-describedby="problem-note" rows="5" maxlength="1500" required autofocus></textarea>
-      <p id="problem-note" class="fine">This goes privately to the StrangerUpon team. Please leave out personal details. To flag an unsafe link, use “Report this site” after a swap.</p>
+      <label for="problem-category">What’s this about?</label>
+      <select id="problem-category" name="category">
+        <option value="problem">Something isn’t working</option>
+        <option value="rejection">My link was rejected</option>
+        <option value="suggestion">I have a suggestion</option>
+      </select>
+      <label for="problem-message">Tell us more</label>
+      <textarea id="problem-message" name="message" aria-describedby="problem-note" rows="4" maxlength="1500" required></textarea>
+      <p id="problem-note" class="fine">Only the owner sees this. Leave out personal details and unsafe links. Use “Report this site” to block a link.</p>
+      <label class="follow-up" hidden><input type="checkbox" name="followUp" disabled>I’d like to hear back on Discord.</label>
       <button class="action" type="submit">Send report</button>
     </form>
     <p id="problem-status" role="status"></p>
   </dialog>
+  <dialog id="site-dialog" aria-labelledby="site-title">
+    <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    <h2 id="site-title">Report this site</h2>
+    <form id="site-form" method="post" action="/api/report" autocomplete="off">
+      <label for="site-category">What did you find?</label>
+      <select id="site-category" name="category">
+        <option value="unsafe">An unsafe site</option>
+        <option value="child_safety">A child safety concern</option>
+        <option value="scam">A scam or malicious download</option>
+        <option value="adult">Inappropriate content</option>
+      </select>
+      <p class="fine">We’ll block this link and remove any vote you cast. Only the owner sees the report. You don’t need to reopen the site or share evidence.</p>
+      <label class="follow-up" hidden><input type="checkbox" name="followUp" disabled>I’d like to hear back on Discord.</label>
+      <button class="action" type="submit">Report and block link</button>
+    </form>
+    <p id="site-status" role="status"></p>
+  </dialog>
+  <dialog id="ticket-dialog" aria-labelledby="ticket-title">
+    <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    <h2 id="ticket-title">Your private ticket</h2>
+    <p>Report sent. Copy this number before closing. Anyone with it can claim your ticket.</p>
+    <code id="ticket-number" tabindex="0"></code>
+    <button type="button" class="action" id="copy-ticket">Copy ticket number</button>
+    <p id="ticket-status" role="status"></p>
+    <p><a href="https://discord.gg/5GF5yjuXBs" target="_blank" rel="noopener noreferrer">Join Discord</a> and verify. Use <strong>/claim</strong> in <strong>#ticket-claims</strong> within 7 days. Enter the number in the command only. Never post it in chat.</p>
+    <p class="fine">Claiming shares your Discord username and ID with the owner. Allow DMs for a private reply.</p>
+  </dialog>
+  <!-- Netlify only receives fixed notification text from the server. -->
+  <form hidden name="problem" method="post" data-netlify="true" netlify-honeypot="bot-field">
+    <input name="bot-field"><textarea name="message"></textarea>
+  </form>
 </body>
 </html>

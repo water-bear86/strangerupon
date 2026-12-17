@@ -1,0 +1,38 @@
+body { display: block }
+main { margin: 0 auto; width: min(800px, 92vw); padding: 6vh 0; text-align: left; line-height: 1.5 }
+main > a { font-weight: bold; text-underline-offset: .2em }
+h1 { margin: .3em 0 .65em; font: bold clamp(36px, 7vw, 54px)/1.15 Georgia, serif; letter-spacing: -.045em }
+form, .pages, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+#unlock { max-width: 480px }
+select, input {
+  flex: 1 1 175px;
+  max-width: 100%;
+  min-height: 46px;
+  font: inherit;
+  color: inherit;
+  padding: 5px 10px;
+  border: 2px solid;
+  border-radius: 9px;
+  background: white;
+}
+input:focus-visible, select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+button { min-height: 44px; font-weight: bold }
+button:not(.action) { text-decoration: underline; text-underline-offset: .2em; padding: 0 5px }
+button:hover { color: var(--blue) }
+button.action:hover { color: inherit }
+article { border-top: 1.5px solid; padding: 1.2em 0; overflow-wrap: anywhere }
+#rows, #notice { margin-top: 1.35em }
+h2 { font-size: 21px; letter-spacing: -.025em; margin: .15em 0 .4em }
+.urgent h2 { color: #9c2713 }
+.detail { white-space: pre-wrap; margin: .5em 0 }
+.meta { font-size: 14px; color: #50493a }
+.controls { margin-top: .8em }
+.controls select { flex: 0 1 160px }
+#lock, #next-page { margin-left: auto }
+@media (max-width: 650px) {
+  #filters { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  #view { grid-column: 1 / -1 }
+  #refresh { justify-self: start }
+  #reference { min-width: 0 }
+}
+[hidden] { display: none }

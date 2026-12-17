@@ -1,26 +1,29 @@
 import { moderate, normalizeUrl, ReviewError, withinDeadline } from './moderation.mjs'
 import ranking from './top500.json' with { type: 'json' }
+import { fileSiteReport, ticketReceipt } from './tickets.mjs'
 export { visitorHash } from './receipt-request.mjs'
 
 // First 500 entries of Tranco's 2026-12-12 daily top-1m.csv, https://tranco-list.eu/.
-const popular = new Set(ranking)
+const popular = new Set(ranking.slice(0, 100))
 const starterSites = ['https://www.firstsounds.org/', 'https://www.gutenberg.org/', 'https://www.fourmilab.ch/earthview/']
-const waitingMessage = 'Your site is still waiting for the next stranger. Come back after they swap.'
 const recoveredMessage = 'The reported waiting link was removed. Your site is waiting for the next stranger.'
+const duplicate = () => new ReviewError(409, 'That link is already waiting for a stranger. Try a different one.', 'duplicate')
 const unavailable = () => new ReviewError(503, 'We couldn’t finish the swap just now. Please try again.')
 const reportedLink = () => new ReviewError(422, 'That link was reported and is blocked. Try another page.')
 const blockedReceipt = status => new ReviewError(status, 'The link from your earlier swap was reported. Try a new swap.')
 
 export function checkDomain(url) {
-  const host = new URL(url).hostname.replace(/\.$/, '')
+  const { hostname } = new URL(url)
+  const host = hostname.replace(/\.$/, '')
   if (host === 'strangerupon.online' || host.endsWith('.strangerupon.online') ||
       host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) {
     throw new ReviewError(422, 'StrangerUpon can’t swap itself. Try another site.')
   }
   const parts = host.split('.')
   for (let i = 0; i < parts.length - 1; i++) {
-    if (popular.has(parts.slice(i).join('.'))) {
-      throw new ReviewError(422, 'That’s a top 500 domain. Try a lesser-known corner of the web.')
+    const domain = parts.slice(i).join('.')
+    if (popular.has(domain)) {
+      throw new ReviewError(422, 'That’s a top 100 domain. Try a lesser-known corner of the web.', 'popular')
     }
   }
 }
@@ -42,40 +45,58 @@ export async function checkUrl(url, lookup = fetch, signal) {
     data = await res.json()
     deadline.throwIfAborted()
   } catch {
+    console.warn('Review unavailable', 'domain', 'lookup_failed')
     throw unavailable()
   }
   if (data.Status === 3) throw new ReviewError(422, 'We couldn’t find that domain. Check the spelling and try again.')
   if (data.Answer?.some(a => ['0.0.0.0', '::'].includes(a.data))) {
     throw new ReviewError(422, 'Our safety filter blocked that domain. Try a different site.')
   }
-  if (data.Status !== 0 || !data.Answer?.some(a => a.type === 1)) throw unavailable()
+  if (data.Status !== 0 || !data.Answer?.some(a => a.type === 1)) {
+    console.warn('Review unavailable', 'domain', 'no_answer')
+    throw unavailable()
+  }
 }
 
-export async function report(sql, visitor, requestId) {
-  const [{ reported }] = await sql`SELECT report_site(${visitor}, ${requestId}) AS reported`
-  if (!reported) throw new ReviewError(404, 'This swap has expired.')
-  return { reported: true }
+export async function report(sql, visitor, requestId, { category, followUp } = {}, context, env) {
+  return ticketReceipt(await fileSiteReport(sql, visitor, requestId, category, followUp, env), context, env)
 }
 
 export function exchange(sql, data, review = moderate) {
-  return withReviews(data, review, (inspect, signal) => swap(sql, data, inspect, signal))
+  return withReviews(sql, data, review, (inspect, signal) => swap(sql, data, inspect, signal))
 }
 
-async function withReviews({ apiKey, signal: caller }, review, run) {
+async function withReviews(sql, { apiKey, signal: caller }, review, run) {
   const budget = new AbortController()
   const signal = caller ? AbortSignal.any([caller, budget.signal]) : budget.signal
-  const options = {
-    apiKey, signal,
-    checkUrl: (site, readSignal = signal) => checkUrl(site, fetch, readSignal)
-  }
 
   // The budget spans every candidate and revision. Only race read-only
   // reviews, since timing out a database write would leave its outcome unknown.
   const timer = setTimeout(() => budget.abort(), 40_000)
-  const inspect = site => withinDeadline(signal, () => review(site, options))
+  // Only use the policy of the final pick, never the submission or a rejected candidate.
+  const directOnly = new Set()
+  const inspect = site => withinDeadline(signal, () => review(site, {
+    apiKey, signal,
+    onFrameBlocked: url => directOnly.add(url),
+    checkUrl: async (target, readSignal = signal) => {
+      // The initial URL was checked when selected. Redirects and sampled images
+      // can lead back to a reported URL before the final handoff check.
+      if (target !== site) {
+        let blocked
+        try {
+          [blocked] = await sql`SELECT 1 FROM quarantine WHERE url = ${target}`
+        } catch {
+          throw unavailable()
+        }
+        if (blocked) throw reportedLink()
+      }
+      return checkUrl(target, fetch, readSignal)
+    }
+  }))
 
   try {
-    return await run(inspect, signal)
+    const result = await run(inspect, signal)
+    return directOnly.has(result.url) ? { ...result, frameBlocked: true } : result
   } finally {
     clearTimeout(timer)
   }
@@ -99,7 +120,7 @@ export function elsewhere(sql, data, review = moderate) {
   const options = reviewed => sql`
     SELECT * FROM next_discovery(${visitor}, ${requestId}, ${reviewed})`
 
-  return withReviews(data, review, async (inspect, signal) => {
+  return withReviews(sql, data, review, async (inspect, signal) => {
     const rows = await options(null)
     if (!rows.length) return { empty: true }
     if (rows[0].outcome !== 'candidate') return discoveryResult(rows[0])
@@ -131,6 +152,44 @@ function discoveryResult({ outcome, pick_id: id, pick_url: url, issued_at: creat
   return { id, url, time }
 }
 
+// A repeat visitor can be the only person with a link in the queue. Give
+// them a reviewed discovery without consuming a link they submitted.
+async function alternate(sql, visitor, incoming, alone, inspect) {
+  const host = new URL(incoming).hostname
+  const tried = new Set()
+  if (alone) {
+    const picks = await sql`SELECT url FROM collection_picks(${visitor})
+      WHERE host <> ${host} ORDER BY random() LIMIT 2`
+    for (const { url } of picks) {
+      tried.add(url)
+      if (await canHandOff(url, inspect)) return { url, fromCollection: true }
+    }
+  }
+  // Prefer an unseen starter, then the least recently visited one. A repeat
+  // is better than a dead end when the collection is empty.
+  const starters = await sql`
+    WITH choices AS (
+      SELECT url, substring(url FROM '^https://([^/?#]+)') AS host
+      FROM jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb) AS sites(url)
+    )
+    SELECT c.url FROM choices c
+    WHERE c.host <> ${host}
+      AND NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.url = c.url)
+      AND NOT EXISTS (SELECT 1 FROM swap_queue q WHERE q.url = c.url)
+      AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.visitor = ${visitor}
+        AND r.created_at > now() - interval '1 day'
+        AND r.submitted_host_hash = sha256(convert_to(c.host, 'UTF8')))
+    ORDER BY (SELECT max(r.created_at) FROM receipts r WHERE r.visitor = ${visitor}
+      AND r.destination = c.url) ASC NULLS FIRST, c.url`
+  for (const { url } of starters) {
+    if (tried.has(url)) continue
+    if (tried.size >= 3) break
+    tried.add(url)
+    if (await canHandOff(url, inspect)) return { url, fromCollection: false }
+  }
+  return null
+}
+
 async function swap(sql, { visitor, requestId, url }, inspect, signal) {
   // A browser that lost the response can recover only its own outstanding
   // handoff. This path cannot submit a new link, even if the receipt expired.
@@ -150,13 +209,15 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
   for (let attempt = 0; attempt < 4; attempt++) {
     if (signal.aborted) throw unavailable()
     const [state] = await sql`
-      SELECT w.url, w.revision, w.visitor = ${visitor} AS waiting,
-             w.checked_at < now() - interval '5 minutes' AS stale,
-             EXISTS (SELECT 1 FROM quarantine WHERE url = w.url) AS flagged,
+      SELECT q.url, w.revision,
+             q.checked_at < now() - interval '5 minutes' AS stale,
+             EXISTS (SELECT 1 FROM quarantine WHERE url = q.url) AS flagged,
+             EXISTS (SELECT 1 FROM swap_queue WHERE url = ${submitted}) AS duplicate,
              EXISTS (SELECT 1 FROM quarantine WHERE url = ${submitted}) AS blocked,
              r.destination, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported,
              p.request_id AS pending_id, p.destination AS pending_url, p.created_at AS pending_at
-      FROM waiting w LEFT JOIN receipts r ON r.visitor = ${visitor}
+      FROM waiting w LEFT JOIN next_queued(${visitor}) q ON true
+      LEFT JOIN receipts r ON r.visitor = ${visitor}
            AND r.request_id = ${requestId} AND r.created_at > now() - interval '1 day'
       LEFT JOIN receipts p ON p.visitor = ${visitor} AND p.vote IS NULL
            AND p.created_at > now() - interval '1 day'
@@ -176,51 +237,32 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       }
       throw error
     }
-    if (state.waiting) throw new ReviewError(409, waitingMessage)
     if (state.blocked) throw reportedLink()
+    if (state.duplicate) throw duplicate()
     incoming ??= await inspect(submitted)
 
     // An older link may have changed while waiting. Do not pass on a changed
     // redirect or a reported page. Provider outages leave the exchange untouched.
-    const replace = state.flagged || (state.stale && !(await canHandOff(state.url, inspect)))
-    let replacement = null
-    if (replace) {
-      const flagged = await sql`SELECT url FROM quarantine
-        WHERE url IN (SELECT jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb))`
-      for (const candidate of starterSites) {
-        if (candidate === incoming || candidate === state.url || flagged.some(row => row.url === candidate)) continue
-        if (await canHandOff(candidate, inspect)) {
-          replacement = candidate
-          break
-        }
-      }
-      if (!replacement) {
-        if (!state.flagged) throw unavailable()
-        // Passing the reviewed incoming URL as its own replacement asks the
-        // database to advance the queue without handing off the flagged URL.
-        replacement = incoming
-      }
+    const replace = !state.url || state.flagged || (state.stale && !(await canHandOff(state.url, inspect)))
+    const backup = replace ? await alternate(sql, visitor, incoming, !state.url, inspect) : null
+    if (replace && !backup && !state.flagged) {
+      throw new ReviewError(503, 'We couldn’t find another site that passed review. Your link wasn’t added. Try again later.')
     }
+    // Only a reported pick with no eligible backup can advance without delivery.
+    // Provider failures throw before this point. SQL rechecks under the queue lock.
+    const replacement = backup?.url ?? (state.flagged ? incoming : null)
     if (signal.aborted) throw unavailable()
-    // exchange_site returns 'ok' for both a new swap and an overlapping replay.
-    // Read the revision under the same row lock it takes. Only a new swap
-    // can succeed with the reviewed revision still current.
     const [result] = await sql`
-      WITH exchange_site_input AS (
-        SELECT revision, ${state.revision}::bigint AS reviewed FROM waiting WHERE singleton FOR UPDATE
-      )
-      SELECT e.*, w.revision = w.reviewed AS committed
-      FROM exchange_site_input w
-      CROSS JOIN LATERAL exchange_site(${visitor}, ${requestId}, ${incoming}, w.reviewed, ${replacement}) e`
+      SELECT * FROM exchange_site(${visitor}, ${requestId}, ${incoming}, ${state.revision},
+        ${replacement}, ${backup?.fromCollection ?? false})`
     switch (result.outcome) {
       case 'ok': return { url: result.destination, committed: result.committed }
       case 'vote': // Another tab swapped during review. Re-read its pending receipt.
       case 'retry': continue
-      case 'wait': throw new ReviewError(409, waitingMessage)
-      case 'duplicate': throw new ReviewError(409, 'Someone just left that very link. Try a different one.')
+      case 'duplicate': throw duplicate()
       case 'rejected': throw reportedLink()
       case 'unavailable': throw blockedReceipt(503)
-      case 'advanced': throw new ReviewError(409, recoveredMessage)
+      case 'advanced': throw new ReviewError(409, recoveredMessage, 'advanced')
       default: throw unavailable()
     }
   }

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Report queue · StrangerUpon</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/queue/queue.css">
+  <script src="/queue/queue.js" defer></script>
+</head>
+<body>
+  <main>
+    <a href="/">StrangerUpon</a>
+    <h1>Report queue</h1>
+    <form id="unlock" autocomplete="off">
+      <button class="action" type="submit">Unlock with security key</button>
+    </form>
+    <section id="inbox" aria-label="Private tickets" hidden>
+      <form id="filters" autocomplete="off">
+        <select id="view" aria-label="Ticket status">
+          <option value="active">Unresolved</option>
+          <option value="resolved">Resolved</option>
+        </select>
+        <input id="reference" aria-label="Find ticket by reference in any status" placeholder="Ticket reference" maxlength="15" spellcheck="false">
+        <button class="action" type="submit">Find</button>
+        <button id="refresh" type="button">Refresh</button>
+        <button id="lock" type="button">Lock</button>
+      </form>
+      <div id="rows"></div>
+      <div class="pages">
+        <button type="button" id="previous" hidden>← Previous</button>
+        <button type="button" id="next-page" hidden>Next →</button>
+      </div>
+    </section>
+    <p role="status" id="notice"></p>
+  </main>
+</body>
+</html>

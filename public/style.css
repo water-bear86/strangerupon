@@ -3,7 +3,7 @@
   --paper: #fff8e6;
   --orange: #ff551c;
   --blue: #3154cf;
-  --width: min(1150px, 83vw, 132svh - 200px);
+  --width: min(1150px, 83vw, 132svh - 267px);
   color: var(--ink);
   background: var(--paper);
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -118,6 +118,69 @@ input::placeholder { color: #696866; opacity: 1 }
 #status { margin: 1em auto 0; text-wrap: balance; min-height: 1.4em }
 #status:empty, main:has(#receipt:not([hidden])) .intro, #swap[hidden] { display: none }
 #status.error { color: #a12813 }
+#status a { overflow-wrap: anywhere; text-underline-offset: .2em }
+:is(#pin-option, #viewer-option):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .5em;
+  margin-top: .55em;
+  font-size: clamp(15px, 2.15cqw, 19px);
+  letter-spacing: -.015em;
+  cursor: pointer;
+}
+:is(#pin, #viewer-enabled) { flex: none; width: 1.1em; height: 1.1em; margin: 0; cursor: pointer; accent-color: var(--blue) }
+:is(#pin, #viewer-enabled):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+:is(#pin-option, #viewer-option):not([hidden]) ~ #status { margin-top: 0 }
+#viewer-option:not([hidden]) { display: flex; justify-content: center }
+.tool:not([hidden]) {
+  display: inline-flex;
+  gap: .45em;
+  align-items: center;
+  min-height: 44px;
+  margin-top: .25em;
+  color: var(--blue);
+  font-size: clamp(15px, 2.15cqw, 19px);
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.tool:hover, .tool[aria-pressed=true] { text-decoration: underline; text-underline-offset: .2em }
+.tool svg { width: 1.2em; height: 1.2em }
+.remote {
+  grid-template-rows: auto auto auto;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 12px;
+  gap: 12px;
+}
+.compact { grid-template-rows: 1fr }
+.compact > :not(.remote) { display: none }
+.compact > .remote { display: grid }
+.compact .pinned .vote { display: none }
+.remote { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 9px 12px; align-content: safe center }
+.remote strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.remote p { font-size: 14px; line-height: 1.35 }
+.remote .choices { width: 100%; max-width: 320px; gap: 8px; flex-wrap: wrap }
+.remote .vote { flex: 1; min-width: 72px; font-size: 18px; min-height: 44px }
+.remote .vote[aria-pressed=true] svg { fill: currentColor }
+.remote .vote:disabled { opacity: .55; cursor: default }
+.remote .action[hidden], .remote .choices[hidden], .remote-offer[hidden] { display: none }
+.remote-offer { display: flex; align-items: center; gap: 12px; width: min(100%, 320px) }
+.remote .remote-offer a { flex: 1; color: var(--ink); text-decoration: none }
+.remote:has(.remote-offer:not([hidden])) strong { white-space: normal; overflow-wrap: anywhere }
+.remote .action:disabled { opacity: .65 }
+.remote #elsewhere, .remote .action {
+  width: min(100%, 320px);
+  min-height: 44px;
+  margin: 0;
+  padding: 0 .45em;
+  font-size: clamp(14px, 5.2vw, 17px);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px var(--ink);
+}
+.return { padding: 0 10px; min-height: 44px; font-weight: bold; color: var(--blue) }
+.return:hover { text-decoration: underline; text-underline-offset: .2em }
 #question {
   margin: .52em 0 .8em;
   font-size: clamp(21px, 4.6cqw, 48px);
@@ -190,49 +253,48 @@ footer > a:first-child { justify-self: end }
 #support {
   justify-self: center;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  width: min(560px, 100vw - 32px);
   align-items: center;
-  column-gap: 12px;
-  padding: 8px 8px 8px 12px;
-  color: var(--ink);
+  gap: 14px;
+  padding: 8px 8px 8px 14px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.02em;
   background: white;
   border: 1.5px solid var(--ink);
   border-radius: 14px;
 }
-#support a {
-  color: var(--blue);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
-#support a:hover { color: var(--ink) }
-#token-address {
-  width: 45ch;
-  max-width: 100%;
-  min-width: 0;
-  height: 1.45em;
-  border: 0;
-  padding: 0;
-  resize: none;
-  font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace;
-  color: inherit;
-  word-break: break-all;
-  cursor: text;
-}
-#token-address:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
-#token-address::selection { background: var(--blue); color: white }
-#copy-token {
-  min-width: 5.3em;
-  min-height: 44px;
-  align-self: stretch;
+.support-bar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
   background: #e9efff;
   border-radius: 7px;
-  color: var(--blue);
-  font-size: 14px;
-  font-weight: 700;
 }
-#copy-token:hover { background: var(--blue); color: white }
+.support-bar span {
+  position: absolute;
+  inset-inline: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+  font: 600 14px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  letter-spacing: .02em;
+  filter: blur(3px);
+  user-select: none;
+}
+.support-bar strong {
+  transform: rotate(-7deg);
+  padding: 3px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 0 2px var(--ink);
+  background: var(--blue);
+  color: white;
+  font-weight: 900;
+  letter-spacing: .055em;
+}
 footer a {
   display: inline-flex;
   align-items: center;
@@ -254,12 +316,47 @@ dialog {
   padding: clamp(23px, 5vw, 36px);
 }
 dialog::backdrop { background: rgba(30, 21, 8, .35) }
+#help-dialog { width: min(92vw, 840px); max-height: 90svh; overscroll-behavior: contain }
+.guide:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 16em; gap: 2em }
+.guide article { grid-column: 1; grid-row: 1 }
+.guide article p:first-child { margin-top: 0 }
+#guide-title { font-size: 19px; margin: 0 0 .4em; letter-spacing: -.02em }
+#how-to button, #all-videos {
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+  font-weight: 600;
+  text-align: left;
+  min-height: 44px;
+  letter-spacing: -.02em;
+}
+#how-to button::before {
+  content: '';
+  border-block: .38em solid transparent;
+  border-left: .58em solid currentColor;
+  margin-right: .65em;
+}
+#how-to button:hover, #all-videos:hover { text-decoration: underline; text-underline-offset: .2em }
+#walkthrough video { display: block; width: 100%; max-height: 54svh; background: var(--ink); border-radius: 10px }
+#walkthrough p { max-width: 65ch }
+@media (max-width: 760px) {
+  .guide:not([hidden]) { grid-template-columns: 1fr; gap: 1em }
+  .guide article { grid-row: 2 }
+  #how-to { padding-bottom: .7em; border-bottom: 1px solid var(--ink) }
+}
 dialog h2 { margin: 0 32px .5em 0; font: bold 32px/1.1 Georgia, serif; letter-spacing: -.04em }
 dialog p { margin-top: 1em; line-height: 1.42; font-size: 17px; letter-spacing: -.015em }
 dialog .fine { font-size: 14px; color: #4c4941 }
 .close { position: absolute; top: 14px; right: 14px; padding: 10px }
 #handoff-dialog { width: min(90vw, 520px) }
 #handoff-host { overflow-wrap: anywhere }
+#handoff-view[hidden] { display: none }
+#handoff-view:not([hidden]) + #handoff-open {
+  margin-top: .5em;
+  color: var(--blue);
+  text-decoration: underline;
+  background: transparent;
+}
 #handoff-open {
   width: 100%;
   margin-top: 1.2em;
@@ -270,7 +367,7 @@ dialog .fine { font-size: 14px; color: #4c4941 }
 #handoff-open:hover { color: var(--ink); background: #ff6b36; transform: translateY(-1px) }
 #handoff-close { width: 100%; min-height: 44px; margin-top: .55em; text-decoration: underline }
 #handoff-close:hover { color: var(--blue) }
-#problem-message {
+#problem-message, dialog select {
   display: block;
   margin-top: .5em;
   padding: .7em;
@@ -282,9 +379,24 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   border: 2px solid var(--ink);
   border-radius: 12px;
 }
-#problem-message:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
-#problem-form .action { margin-top: 1em; width: 100%; font-size: 18px }
-#problem-status:empty { margin: 0 }
+dialog select { margin-bottom: 1em; background: white }
+dialog :is(textarea, select, input, code):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+dialog .action { margin-top: 1em; width: 100%; font-size: 18px }
+dialog [role=status]:empty, #site-form .fine { margin: 0 }
+.follow-up:not([hidden]) { display: flex; align-items: start; gap: .65em; margin-top: 1em; line-height: 1.4; cursor: pointer }
+.follow-up input { flex: none; height: 20px; width: 20px; margin: 1px 0; accent-color: var(--blue) }
+#ticket-number {
+  display: block;
+  padding: .8em .5em;
+  margin-top: 1em;
+  background: white;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 @media (max-width: 600px) {
   :root { --width: calc(100vw - 36px) }
@@ -305,19 +417,29 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   footer { grid-template-columns: auto auto }
   #support { grid-column: 1 / -1; grid-row: 1; max-width: 100% }
 }
-@media (max-width: 749px) {
-  #support { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding-top: 0 }
-  #support a { grid-column: 1 / -1; justify-self: center }
+@media (min-width: 601px) and (max-width: 1099px) and (min-height: 531px) {
+  :root { --width: min(83vw, 132svh - 320px) }
 }
-@media (max-width: 519px) {
-  #token-address { width: 22.5ch; height: 2.9em }
+@media (max-width: 749px) {
+  #support { grid-template-columns: 1fr; text-align: center; padding: 10px 8px 8px; gap: 9px }
 }
 @media (max-width: 379px) {
+  #status { text-wrap: pretty }
   #problem svg { display: none }
   header button { font-size: 14px }
   footer { font-size: 14px; column-gap: 10px }
   footer a { gap: .3em }
   .community { gap: 10px }
+}
+@media (max-height: 660px) {
+  dialog:not(#help-dialog) { padding: 16px }
+  dialog:not(#help-dialog) h2 { font-size: 26px }
+  dialog:not(#help-dialog) .close { right: 6px; top: 8px }
+  dialog select, #problem-message { padding: .5em; margin-top: .25em }
+  dialog select { margin-bottom: .5em }
+  #problem-message { height: 5.7em }
+  .follow-up, dialog .action, dialog:not(#help-dialog) p { margin-top: .65em }
+  #ticket-number { font-size: 14px }
 }
 @media (max-height: 530px) and (min-width: 500px) {
   :root { --width: min(52vw, 84svh, 440px) }
@@ -334,6 +456,74 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   #elsewhere { margin-top: .4em }
   main:has(.voted) #swap { margin-top: .65em }
 }
+/* Only the destination scrolls. Keep the trusted controls outside the frame. */
+html:has(#viewer[open]) { overflow: hidden }
+dialog#viewer[open] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+.viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px max(6px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+}
+#viewer-open {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  min-height: 44px;
+  align-content: center;
+  text-decoration: none;
+  font-size: 15px;
+  letter-spacing: -.02em;
+  line-height: 1.35;
+}
+#viewer-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink) }
+#viewer-open span { font-size: 14px; font-weight: 600 }
+.viewer-bar button, #viewer .close {
+  position: static;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+.viewer-bar .vote { width: clamp(44px, 13vw, 60px); box-shadow: 0 2px var(--ink) }
+.viewer-bar .vote[aria-pressed=true] { transform: translateY(2px); box-shadow: none }
+.viewer-bar .vote[aria-pressed=true] svg { fill: currentColor }
+.viewer-bar:has([aria-pressed=true]) .vote[aria-pressed=false] { background: var(--paper); color: var(--ink) }
+#viewer-report svg { width: 22px; height: 22px }
+#viewer-next:not([hidden]) {
+  flex: none;
+  width: min(94%, 400px);
+  margin: 0 auto 10px;
+  min-height: 44px;
+  font-size: 17px;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px var(--ink);
+}
+#viewer-next[hidden] { display: none }
+#viewer-status:not(:empty) { padding: 0 14px 10px; text-align: center; line-height: 1.4 }
+#viewer-content { flex: 1; min-height: 0; border-top: 2px solid var(--ink); background: white }
+#viewer-content iframe { display: block; width: 100%; height: 100%; border: 0 }
 @media (prefers-reduced-motion: reduce) {
   *, #swap[aria-busy=true] .action svg { animation: none; transition: none }
 }

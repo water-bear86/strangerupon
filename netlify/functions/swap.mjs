@@ -10,19 +10,23 @@ export const config = {
   rateLimit: { action: 'rate_limit', aggregateBy: 'ip', windowSize: 60, windowLimit: 10 }
 }
 
-export async function handleSwap(req, context, connect, review) {
+export async function handleSwap(req, context, connect, review, env = process.env) {
   const data = await readReceipt(req)
   if (data instanceof Response) return data
   try {
     const { visitor, requestId, url } = data
     const { sql } = connect()
-    if (new URL(req.url).pathname === '/api/report') return reply(await report(sql, visitor, requestId))
-    const apiKey = process.env.OPENROUTER_API_KEY
+    if (new URL(req.url).pathname === '/api/report') return reply(await report(sql, visitor, requestId, data, context, env))
+    const apiKey = env.OPENROUTER_API_KEY
     const { committed, ...result } = await exchange(sql, { visitor, requestId, url, apiKey }, review)
     if (committed && data.twclid) trackSwap(context, { visitor, requestId, twclid: data.twclid })
     return reply(result)
   } catch (error) {
-    if (error instanceof ReviewError) return reply({ error: error.message, receipt: error.receipt }, error.status)
+    if (error instanceof ReviewError) {
+      // Only fixed categories. Never include an input, browser ID or model response.
+      if (error.status < 500) console.info('Swap declined', error.status, error.code || 'other')
+      return reply({ error: error.message, receipt: error.receipt }, error.status)
+    }
     // Never log site URLs, submitted data, connection details, or credentials.
     console.error('Swap failed', error.name, error.code)
     return reply({ error: 'The swap couldn’t finish. Please try again.' }, 503)

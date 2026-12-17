@@ -13,6 +13,7 @@ const another = document.querySelector('#another')
 const handoff = document.querySelector('#handoff-dialog')
 const handoffHost = document.querySelector('#handoff-host')
 const handoffOpen = document.querySelector('#handoff-open')
+const handoffView = document.querySelector('#handoff-view')
 const handoffClose = document.querySelector('#handoff-close')
 const session = new Map()
 let pending = null
@@ -20,6 +21,27 @@ let busy = false
 let last = null
 let handoffId = null
 let expiryTimer
+const homeTitle = document.title
+const companion = window.createCompanion?.({
+  vote(direction, id, fromPanel) {
+    if (last?.id !== id) return showReceipt()
+    return rateSite(direction, fromPanel === true)
+  },
+  explore: takeElsewhere,
+  accept: acceptHandoff,
+  stay: () => handoff.close(),
+  notify: (text, error = true) => message(text, error)
+})
+
+function syncCompanion() {
+  companion?.sync({
+    receipt: last,
+    busy,
+    canExplore: !next.hidden,
+    notice: statusLine.classList.contains('error') || (last?.vote && next.hidden) ? statusLine.textContent : '',
+    openLink: handoff.open && handoffId === last?.id ? handoffOpen.href : null
+  })
+}
 
 // Private browsing may disable storage. Keep this tab usable for its lifetime.
 function storage(name, value) {
@@ -43,6 +65,7 @@ const twclid = new URLSearchParams(window.location.search).get('twclid')
 function message(text, error = false) {
   statusLine.textContent = text
   statusLine.classList.toggle('error', error)
+  syncCompanion()
 }
 
 function setBusy(value, swapping = false) {
@@ -54,6 +77,7 @@ function setBusy(value, swapping = false) {
   another.disabled = value
   for (const vote of votes) vote.disabled = value
   form.setAttribute('aria-busy', String(value && swapping))
+  syncCompanion()
 }
 
 function readReceipt() {
@@ -69,12 +93,14 @@ function showReceipt() {
   clearTimeout(expiryTimer)
   last = readReceipt()
   const voted = last?.vote === 1 || last?.vote === -1
+  if (handoff.open && (last?.id !== handoffId || voted)) handoff.close()
+  document.title = last && !voted ? 'Vote on ' + last.host + ' — StrangerUpon' : homeTitle
   receipt.hidden = !last
   receipt.classList.toggle('voted', voted)
   next.hidden = !voted
   form.hidden = !!last && (!voted || !input.value.trim())
   another.hidden = !form.hidden
-  message(last ? '' : initialMessage)
+  message(last ? '' : companion?.welcome || initialMessage)
   offerRecovery()
   if (!last) return
 
@@ -143,7 +169,8 @@ function restorePending(error) {
 
 function openSite(id, data) {
   const destination = new URL(data.url)
-  if (destination.protocol !== 'https:') throw new Error('We couldn’t open that website.')
+  if (destination.protocol !== 'https:' || destination.username || destination.password ||
+      destination.origin === window.location.origin) throw new Error('We couldn’t open that website.')
   // Keep the receipt recoverable until the visitor explicitly chooses the link.
   // Moderation is advisory: only this inert warning opens automatically.
   storage('su-pending', id)
@@ -154,17 +181,42 @@ function openSite(id, data) {
   handoffHost.textContent = destination.hostname
   handoffOpen.href = destination.href
   handoffId = id
+  handoffView.hidden = data.frameBlocked || !companion?.canView
   handoff.showModal()
-  handoffOpen.focus()
+  syncCompanion()
 }
 
-handoffOpen.addEventListener('click', () => {
+handoffOpen.addEventListener('click', acceptHandoff)
+handoffView.addEventListener('click', acceptHandoff)
+function acceptHandoff(event) {
+  const saved = readReceipt()
+  const embedded = event.currentTarget === handoffView
+  if (!handoff.open || !handoffId || busy || saved?.id !== handoffId || saved.vote ||
+      storage('su-pending') !== handoffId || (!embedded && event.currentTarget.href !== handoffOpen.href)) {
+    event.preventDefault()
+    handoff.close()
+    return showReceipt()
+  }
+  // Only the visitor's explicit viewer choice may create an iframe. Both
+  // external actions are ordinary isolated links, including the PiP copy.
+  if (embedded && (handoffView.hidden || !companion?.showPick?.(new URL(handoffOpen.href)))) {
+    handoffView.hidden = true
+    handoffOpen.focus()
+    return
+  }
   handoff.close()
   if (handoffId) clearPending(handoffId)
   handoffId = null
   showReceipt()
-})
+}
 handoffClose.addEventListener('click', () => handoff.close())
+handoff.addEventListener('close', () => {
+  if (handoff.open) return
+  handoffId = null
+  handoffOpen.removeAttribute('href')
+  handoffHost.textContent = ''
+  syncCompanion()
+})
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
@@ -185,7 +237,7 @@ form.addEventListener('submit', async event => {
 
 async function sendSwap(request) {
   setBusy(true, true)
-  message(request.url === null ? 'Looking for your swap…' : 'Checking your website… This tab stays open for voting.')
+  message(request.url === null ? 'Looking for your swap…' : 'Checking your website…')
   try {
     const data = await post('swap', request)
     openSite(request.requestId, data)
@@ -208,12 +260,16 @@ another.addEventListener('click', () => {
   input.focus()
 })
 
-elsewhere.addEventListener('click', async () => {
-  if (busy || !last?.vote) return
+elsewhere.addEventListener('click', () => takeElsewhere(last?.id))
+
+async function takeElsewhere(parentId) {
+  if (busy || next.hidden || !last?.vote) return
+  const saved = readReceipt()
+  if (last.id !== parentId || saved?.id !== parentId || !saved.vote) return showReceipt()
   // The voted receipt is also the retry key. Never submit a new swap for a pick.
-  const parentId = last.id
+  companion?.pinControls?.()
   setBusy(true)
-  message('Checking another stranger’s pick… This tab stays open for voting.')
+  message('Checking another stranger’s pick…')
   try {
     const data = await post('elsewhere', { requestId: parentId })
     if (readReceipt()?.id !== parentId) {
@@ -241,24 +297,23 @@ elsewhere.addEventListener('click', async () => {
     }
     showError(error)
   }
-})
+}
 
-async function rateSite(vote) {
-  if (busy || !last || (vote && vote === last.vote)) return
+async function rateSite(vote, fromPage = true) {
+  if (busy || !last) return
+  const saved = readReceipt()
+  if (saved?.id !== last.id || saved.vote !== last.vote) return showReceipt()
+  if (fromPage) companion?.pinControls?.()
+  if (vote === last.vote) return
   const current = last
   setBusy(true)
-  message(vote ? 'Saving your vote…' : 'Sending report…')
+  message('Saving your vote…')
   try {
-    const result = await post(vote ? 'vote' : 'report', { requestId: current.id, vote })
+    const result = await post('vote', { requestId: current.id, vote })
     clearPending(current.id)
     // A different tab may have already received another site.
     if (readReceipt()?.id !== current.id) return showReceipt()
-    if (vote) {
-      saveReceipt({ ...current, host: result.host, vote: result.vote, score: result.score })
-    } else {
-      saveReceipt(null)
-      message('Thanks. We’ve blocked that link.')
-    }
+    saveReceipt({ ...current, host: result.host, vote: result.vote, score: result.score })
   } catch (error) {
     if (error.status === 404 && readReceipt()?.id === current.id) {
       clearPending(current.id)
@@ -268,11 +323,10 @@ async function rateSite(vote) {
   } finally {
     setBusy(false)
   }
-  if (vote && !current.vote && current.id === last?.id && last.vote) elsewhere.focus()
+  if (fromPage && !current.vote && current.id === last?.id && last.vote) elsewhere.focus()
 }
 
 for (const vote of votes) vote.addEventListener('click', () => rateSite(Number(vote.value)))
-reportButton.addEventListener('click', () => rateSite())
 
 input.addEventListener('input', () => message(last ? '' : initialMessage))
 window.addEventListener('pageshow', () => {
@@ -282,9 +336,36 @@ window.addEventListener('pageshow', () => {
 window.addEventListener('storage', event => {
   if (event.key === 'su-last') showReceipt()
 })
-for (const trigger of document.querySelectorAll('header button[aria-controls]')) {
+
+// Check once on opening a report. Network errors must never prevent reporting.
+let optionsRequested = false
+async function checkFollowUp() {
+  if (optionsRequested) return
+  optionsRequested = true
+  try {
+    const response = await fetch('/api/tickets', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'options' }), signal: AbortSignal.timeout(4000)
+    })
+    if (!response.ok) throw new Error()
+    if ((await response.json()).discord !== true) return
+    for (const option of document.querySelectorAll('.follow-up')) {
+      option.querySelector('input').disabled = false
+      option.hidden = false
+    }
+  } catch {
+    optionsRequested = false
+  }
+}
+for (const trigger of document.querySelectorAll('header button[aria-controls], #report[aria-controls]')) {
   const dialog = document.getElementById(trigger.getAttribute('aria-controls'))
-  trigger.addEventListener('click', () => dialog.showModal())
+  trigger.addEventListener('click', () => {
+    dialog.showModal()
+    if (dialog.id === 'site-dialog' || dialog.id === 'problem-dialog') checkFollowUp()
+  })
+}
+for (const dialog of document.querySelectorAll('dialog:not(#handoff-dialog)')) {
   dialog.querySelector('.close').addEventListener('click', () => dialog.close())
   dialog.addEventListener('click', event => {
     if (event.target !== dialog) return
@@ -294,10 +375,127 @@ for (const trigger of document.querySelectorAll('header button[aria-controls]'))
   })
 }
 
+const ticketDialog = document.querySelector('#ticket-dialog')
+const ticketNumber = document.querySelector('#ticket-number')
+const ticketStatus = document.querySelector('#ticket-status')
+
+function offerClaim(result) {
+  if (!result.number) return
+  ticketNumber.textContent = result.number
+  ticketStatus.textContent = ''
+  ticketDialog.showModal()
+}
+ticketDialog.addEventListener('close', () => { ticketNumber.textContent = '' })
+document.querySelector('#copy-ticket').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(ticketNumber.textContent)
+    ticketStatus.textContent = 'Copied. Keep this number private.'
+  } catch {
+    ticketNumber.focus()
+    window.getSelection().selectAllChildren(ticketNumber)
+    ticketStatus.textContent = 'Number selected. Use your device’s Copy command.'
+  }
+})
+
+const siteForm = document.querySelector('#site-form')
+const siteDialog = document.querySelector('#site-dialog')
+const siteStatus = document.querySelector('#site-status')
+let reportingId
+reportButton.addEventListener('click', () => {
+  reportingId = last?.id
+  siteForm.reset()
+  siteStatus.textContent = ''
+})
+siteForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  if (busy) return
+  const requestId = reportingId
+  if (!requestId || readReceipt()?.id !== requestId) {
+    siteDialog.close()
+    showReceipt()
+    return message('Your swap changed. Check the current site before reporting.', true)
+  }
+  setBusy(true)
+  siteStatus.textContent = 'Sending…'
+  try {
+    const followUp = siteForm.elements.followUp.checked
+    const result = await post('report', { requestId, category: siteForm.elements.category.value, followUp })
+    if (!result.reported) throw new Error('Couldn’t confirm your report. Try again.')
+    clearPending(requestId)
+    if (readReceipt()?.id === requestId) saveReceipt(null)
+    else showReceipt()
+    siteDialog.close()
+    message('Thanks. We’ve blocked that link.' + (followUp && !result.number ? ' No new Discord number was issued.' : ''))
+    offerClaim(result)
+  } catch (error) {
+    if (error.status === 404) {
+      siteDialog.close()
+      clearPending(requestId)
+      if (readReceipt()?.id === requestId) saveReceipt(null)
+    }
+    if (siteDialog.open) siteStatus.textContent = error.status ? error.message : 'Couldn’t send your report. Try again.'
+    else showError(error)
+  } finally {
+    setBusy(false)
+  }
+})
+
+window.addEventListener('DOMContentLoaded', () => {
+  const help = document.querySelector('#help-dialog')
+  const heading = help.querySelector('#about')
+  const guide = help.querySelector('.guide')
+  const player = help.querySelector('#walkthrough')
+  const video = player.querySelector('video')
+  const back = player.querySelector('#all-videos')
+  const failure = player.querySelector('#video-error')
+  const title = heading.textContent
+  let selected
+
+  function reset() {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    player.hidden = true
+    guide.hidden = false
+    heading.textContent = title
+  }
+
+  for (const clip of guide.querySelectorAll('[data-clip]')) {
+    clip.addEventListener('click', () => {
+      selected = clip
+      guide.hidden = true
+      player.hidden = false
+      failure.hidden = true
+      heading.textContent = clip.textContent
+      player.querySelector('#steps').textContent = clip.dataset.steps
+      video.setAttribute('aria-label', clip.textContent)
+      video.src = '/how-to/' + clip.dataset.clip + '.mp4'
+      video.play().catch(() => { /* Native controls remain available. */ })
+      help.scrollTop = 0
+      back.focus()
+    })
+  }
+  video.addEventListener('error', () => { failure.hidden = false })
+  back.addEventListener('click', () => {
+    reset()
+    selected.focus()
+  })
+  help.addEventListener('close', () => {
+    if (selected) reset()
+    if (location.hash === '#how-to') history.replaceState(null, '', location.pathname + location.search)
+  })
+  function openGuide() {
+    if (location.hash === '#how-to' && !help.open) help.showModal()
+  }
+  window.addEventListener('hashchange', openGuide)
+  openGuide()
+})
+
 const problemForm = document.querySelector('#problem-form')
 const problemMessage = document.querySelector('#problem-message')
 const problemStatus = document.querySelector('#problem-status')
 const sendReport = problemForm.querySelector('button')
+let draft
 
 problemMessage.addEventListener('input', () => { problemStatus.textContent = '' })
 problemForm.addEventListener('submit', async event => {
@@ -314,47 +512,34 @@ problemForm.addEventListener('submit', async event => {
   problemStatus.textContent = 'Sending…'
   try {
     // General feedback never includes a visitor ID, swap details or an ad click ID.
-    const response = await fetch('/', {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        'form-name': problemForm.name,
-        'bot-field': problemForm.elements['bot-field'].value,
-        message: description
-      }),
+    const fields = problemForm.elements
+    const followUp = fields.followUp.checked
+    const category = fields.category.value
+    if (draft?.message !== description || draft.category !== category || draft.followUp !== followUp) {
+      draft = { action: 'create', requestId: crypto.randomUUID(), message: description, category, followUp }
+    }
+    const response = await fetch('/api/tickets', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...draft, 'bot-field': fields['bot-field'].value }),
       signal: AbortSignal.timeout(15000)
     })
     if (!response.ok) throw new Error()
+    const result = await response.json()
+    if (!result.reported) throw new Error()
+    draft = null
     problemForm.reset()
-    problemStatus.textContent = 'Thanks for letting us know. Your report was sent.'
+    problemStatus.textContent = followUp && !result.number
+      ? 'Your report was sent. No new Discord number was issued.'
+      : 'Thanks for letting us know. Your report was sent.'
+    if (result.number) {
+      document.querySelector('#problem-dialog').close()
+      offerClaim(result)
+    }
   } catch {
     problemStatus.textContent = 'We couldn’t send your report. Please try again.'
   } finally {
     sendReport.disabled = false
     problemMessage.readOnly = false
   }
-})
-
-const tokenAddress = document.querySelector('#token-address')
-const copyToken = document.querySelector('#copy-token')
-const copyStatus = document.querySelector('#copy-status')
-let copyTimer
-
-tokenAddress.addEventListener('click', () => tokenAddress.select())
-copyToken.addEventListener('click', async () => {
-  clearTimeout(copyTimer)
-  try {
-    await navigator.clipboard.writeText(tokenAddress.value)
-    copyToken.textContent = 'Copied!'
-    copyStatus.textContent = 'StrangerUpon token address copied.'
-  } catch {
-    tokenAddress.focus()
-    tokenAddress.select()
-    copyToken.textContent = 'Selected'
-    copyStatus.textContent = 'Address selected. Use your device’s Copy command.'
-  }
-  copyTimer = setTimeout(() => {
-    copyToken.textContent = 'Copy'
-    copyStatus.textContent = ''
-  }, 2500)
 })
