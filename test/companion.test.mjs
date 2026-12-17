@@ -7,7 +7,7 @@ import { DomUtils, parseDocument } from 'htmlparser2'
 const asset = name => readFile(new URL('../public/' + name, import.meta.url))
 const client = String(await asset('companion.js'))
 const html = parseDocument(String(await asset('index.html')))
-const origin = 'https://strangerupon.online'
+const origin = 'https://strangerlinks.online'
 
 function harness({ desktop = true, installed = false, open, userAgent = 'Android', userActivation, pip, store, explore, vote, accept, stay, sandbox = true } = {}) {
   const controls = {}

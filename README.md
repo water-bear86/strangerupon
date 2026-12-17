@@ -1,26 +1,26 @@
-# StrangerUpon
+# StrangerLinks
 
-[Swap a website](https://strangerupon.online/) · [@strangerupon on X](https://x.com/strangerupon)
+[Swap a website](https://strangerlinks.online/) · [@strangerupon on X](https://x.com/strangerupon)
 
 Leave a website for the next stranger. Discover one a stranger left for you.
 
-![Two strangers exchanging a paper plane above the StrangerUpon wordmark](brand/x-banner.png)
+![Two strangers exchanging a paper plane above the StrangerLinks wordmark](brand/x-banner.png)
 
 ## How it works
 
-No account is needed. Paste a public HTTPS link. Once it passes review, your link joins the queue and you see the hostname of the oldest eligible site another stranger left. **Treat each pick as untrusted.** Sites can change after review. No pick loads in your browser until you choose to open it. Choose **Stay on StrangerUpon** to dismiss the warning and **Recover my swap** in the original tab to see it again.
+No account is needed. Paste a public HTTPS link. Once it passes review, your link joins the queue and you see the hostname of the oldest eligible site another stranger left. **Treat each pick as untrusted.** Sites can change after review. No pick loads in your browser until you choose to open it. Choose **Stay on StrangerLinks** to dismiss the warning and **Recover my swap** in the original tab to see it again.
 
 On supported desktops, selecting the URL field pins the vote controls and returns focus to the field. **Pin Vote Controls?** is checked by default. Uncheck it to close the window and remember that choice in this browser. Open a pick in a new tab from either the warning or the pinned controls. The new tab gets no opener or referrer.
 
-Vote and choose **Take me somewhere else** for another pick. Check the address each time. **Return** brings you back to StrangerUpon. If you’ve closed the controls, voting or requesting another pick can pin them again. Selecting your current vote again also reopens the controls without counting it twice.
+Vote and choose **Take me somewhere else** for another pick. Check the address each time. **Return** brings you back to StrangerLinks. If you’ve closed the controls, voting or requesting another pick can pin them again. Selecting your current vote again also reopens the controls without counting it twice.
 
 On phones, **Keep vote controls on screen** is on by default in the browser and the installed app. Choose **Open with vote controls** to use the sandboxed viewer. Vote in the top bar and choose **Take me somewhere else** to continue. Tap the flag to report a pick, or × to close it.
 
-Some sites block embedding or need features the viewer restricts, such as forms or browser storage. If the current review sees a restrictive framing policy, or you’ve turned off the viewer, only the new-tab option is offered. For blank or incomplete pages, tap **Open site** to open the original pick separately. Switch back to StrangerUpon to vote.
+Some sites block embedding or need features the viewer restricts, such as forms or browser storage. If the current review sees a restrictive framing policy, or you’ve turned off the viewer, only the new-tab option is offered. For blank or incomplete pages, tap **Open site** to open the original pick separately. Switch back to StrangerLinks to vote.
 
 Swaps and votes need an internet connection. The service worker provides an offline retry page and never caches requests.
 
-[Watch the how-to videos](https://strangerupon.online/#how-to) for short, silent walkthroughs with written instructions. The clips use demo swaps, real destination pages and emulated phone layouts. They load only when selected.
+[Watch the how-to videos](https://strangerlinks.online/#how-to) for short, silent walkthroughs with written instructions. The clips use demo swaps, real destination pages and emulated phone layouts. They load only when selected.
 
 After either vote, choose **Swap another link** immediately or **Take me somewhere else →** for a site another stranger liked. Each new pick gets its own vote. Reporting an unsafe site also clears that swap.
 
@@ -28,7 +28,7 @@ Each swap gives you one vote. A thumbs up adds one point to the hostname’s sco
 
 The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires.
 
-Use **I think I found a problem** to send the owner a private message about StrangerUpon. No account or swap is required. The form leaves out your visitor ID, ad attribution and swap details. Use **Report this site** after a swap to block that specific link. Choose a reason without reopening the site or sharing files.
+Use **I think I found a problem** to send the owner a private message about StrangerLinks. No account or swap is required. The form leaves out your visitor ID, ad attribution and swap details. Use **Report this site** after a swap to block that specific link. Choose a reason without reopening the site or sharing files.
 
 Both forms go to the owner’s private queue. No sign-in is required. When Discord follow-up is available, check **I’d like to hear back on Discord** if you want a reply. Copy your private ticket number before closing. After Discord verification, use **/claim** in **#ticket-claims** within seven days. Enter the number only in the command’s **number** field. Anyone with the number can claim it first. Claiming shares your Discord username and ID with the owner so they can send you a DM. The report stays out of Discord.
 
@@ -39,6 +39,14 @@ A Postgres transaction checks the queue revision, the visitor’s outstanding vo
 A random browser ID helps prevent you from getting your own link back. The server stores a hash of that ID. Clearing browser storage resets it. The first swap starts with a handpicked site, and a reviewed backup can replace a reported or unavailable link.
 
 The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Reports block the exact link. Recommendations skip all queued links and use the last 24 hours of receipts to avoid recently seen or submitted hosts. Each tap on **Take me somewhere else** checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
+
+## Domain migration
+
+The public name is StrangerLinks and the canonical address is https://strangerlinks.online/. Keep the existing Netlify project and production database. The edge function in `netlify/edge-functions/canonical-host.js` permanently redirects public GET/HEAD requests from the old domains, preserving paths and query strings. It does not redirect API requests, POST bodies, the old service worker, or the stylesheet needed by the private queue. Previews and unrelated hostnames pass through.
+
+The owner queue stays at https://strangerupon.online/queue/ so already registered security keys continue to work with the original relying-party ID. Opening `/queue/` on the new domain redirects temporarily to that private queue. Keep the old domain attached and renewed, with TLS. Do not replace its Netlify hostname with a registrar-level forwarding service. The original Keychain service name, launcher origin, API origins, Discord interactions endpoint and notification queue links remain valid. No credential, database or application secret changes are required.
+
+The X handle and GitHub repository keep their existing working URLs. The original logo asset paths remain as compatibility copies of the updated artwork. Browser storage keys stay unchanged; browser storage itself is origin-scoped, so old-domain votes and visitor IDs do not transfer automatically. Existing how-to recordings show the prior branding; their instructions and links remain usable.
 
 ## Run the tests
 

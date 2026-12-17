@@ -13,7 +13,7 @@ export const reply = (data, status = 200) => Response.json(data, {
 export async function readJson(req) {
   if (req.method !== 'POST' || req.headers.get('origin') !== new URL(req.url).origin ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-    return reply({ error: 'Please use StrangerUpon to send this request.' }, 403)
+    return reply({ error: 'Please use StrangerLinks to send this request.' }, 403)
   }
   const invalid = () => reply({ error: 'Please refresh and try again.' }, 400)
   if (Number(req.headers.get('content-length')) > 8192) return invalid()

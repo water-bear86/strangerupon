@@ -9,7 +9,7 @@ export async function registerClaim(env, send = fetch) {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { Authorization: 'Bot ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      type: 1, name: 'claim', description: 'Privately request a DM about your StrangerUpon ticket',
+      type: 1, name: 'claim', description: 'Privately request a DM about your StrangerLinks ticket',
       options: [{ type: 3, name: 'number', description: 'Your private ticket number', required: true,
         min_length: 32, max_length: 32 }]
     })

@@ -1,5 +1,5 @@
 {
-  "name": "strangerupon",
+  "name": "strangerlinks",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "test": "node --test",
     "discord:register": "node scripts/register-claim.mjs",
     "queue:pair": "node scripts/pair-owner.mjs",
-    "build": "node --check public/app.js && node --check public/companion.js && node --check public/sw.js && node --check public/queue/queue.js && node --check netlify/functions/swap.mjs && node --check netlify/functions/vote.mjs && node --check netlify/functions/elsewhere.mjs && node --check netlify/functions/owner.mjs && node --check netlify/functions/tickets.mjs && node --check netlify/functions/discord.mjs && node --check scripts/register-claim.mjs && node --check scripts/pair-owner.mjs && node --check tickets.mjs && node --check receipt-request.mjs && node --check moderation.mjs && node --check visual.mjs && node --check exchange.mjs"
+    "build": "node --check public/app.js && node --check public/companion.js && node --check public/sw.js && node --check public/queue/queue.js && node --check netlify/functions/swap.mjs && node --check netlify/functions/vote.mjs && node --check netlify/functions/elsewhere.mjs && node --check netlify/functions/owner.mjs && node --check netlify/functions/tickets.mjs && node --check netlify/functions/discord.mjs && node --check scripts/register-claim.mjs && node --check scripts/pair-owner.mjs && node --check tickets.mjs && node --check receipt-request.mjs && node --check moderation.mjs && node --check visual.mjs && node --check exchange.mjs && node --check netlify/edge-functions/canonical-host.js"
   },
   "dependencies": {
     "@netlify/database": "2.0.4",

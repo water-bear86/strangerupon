@@ -83,7 +83,7 @@ function blocksFraming(headers) {
     .filter(rule => /^\s*frame-ancestors(?:\s|$)/i.test(rule))
   if (policies.length) {
     return policies.some(rule => !rule.trim().split(/\s+/).slice(1)
-      .some(source => ['*', 'https:', 'https://strangerupon.online'].includes(source.toLowerCase())))
+      .some(source => ['*', 'https:', 'https://strangerlinks.online'].includes(source.toLowerCase())))
   }
   return /\b(?:deny|sameorigin)\b/i.test(headers['x-frame-options'] || '')
 }
@@ -110,7 +110,7 @@ async function download(url, types, { resolveHost = lookup, request = get, check
         headers: {
           Host: url.host, Accept: types.join(','),
           'Accept-Encoding': types === pageTypes ? 'gzip, identity' : 'identity',
-          'User-Agent': 'StrangerUpon/1.0 (website review)'
+          'User-Agent': 'StrangerLinks/1.0 (website review)'
         }
       }, resolve).on('error', reject)
     })

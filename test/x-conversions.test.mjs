@@ -7,7 +7,7 @@ import { handleSwap } from '../netlify/functions/swap.mjs'
 
 const db = new PGlite()
 const sql = async (...args) => (await db.sql(...args)).rows
-const origin = 'https://strangerupon.online'
+const origin = 'https://strangerlinks.online'
 const eventId = 'tw-rltx9-Test01'
 const env = process.env
 const submission = () => ({

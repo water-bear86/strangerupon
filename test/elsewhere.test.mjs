@@ -9,7 +9,7 @@ import { config, handleElsewhere } from '../netlify/functions/elsewhere.mjs'
 
 const db = new PGlite()
 const sql = async (...args) => (await db.sql(...args)).rows
-const origin = 'https://strangerupon.test'
+const origin = 'https://strangerlinks.test'
 const headers = { origin, 'content-type': 'application/json' }
 const home = 'https://gallery.org/'
 const legacy = home + 'exhibit'

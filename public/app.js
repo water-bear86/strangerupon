@@ -94,7 +94,7 @@ function showReceipt() {
   last = readReceipt()
   const voted = last?.vote === 1 || last?.vote === -1
   if (handoff.open && (last?.id !== handoffId || voted)) handoff.close()
-  document.title = last && !voted ? 'Vote on ' + last.host + ' — StrangerUpon' : homeTitle
+  document.title = last && !voted ? 'Vote on ' + last.host + ' | StrangerLinks' : homeTitle
   receipt.hidden = !last
   receipt.classList.toggle('voted', voted)
   next.hidden = !voted
@@ -136,7 +136,7 @@ async function post(route, body) {
 }
 
 function showError(error) {
-  const messageText = error.constructor === Error ? error.message : 'Couldn’t reach StrangerUpon. Try again.'
+  const messageText = error.constructor === Error ? error.message : 'Couldn’t reach StrangerLinks. Try again.'
   message(messageText, true)
 }
 
