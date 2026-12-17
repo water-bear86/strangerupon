@@ -15,9 +15,10 @@ const blockedReceipt = status => new ReviewError(status, 'The link from your ear
 export function checkDomain(url) {
   const { hostname } = new URL(url)
   const host = hostname.replace(/\.$/, '')
-  if (host === 'strangerupon.online' || host.endsWith('.strangerupon.online') ||
+  if (['strangerlinks.online', 'strangerupon.online', 'strangerupon.xyz'].some(domain =>
+    host === domain || host.endsWith('.' + domain)) ||
       host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) {
-    throw new ReviewError(422, 'StrangerUpon can’t swap itself. Try another site.')
+    throw new ReviewError(422, 'StrangerLinks can’t swap itself. Try another site.')
   }
   const parts = host.split('.')
   for (let i = 0; i < parts.length - 1; i++) {

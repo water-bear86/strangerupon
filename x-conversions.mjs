@@ -15,7 +15,7 @@ export function trackSwap(context, { visitor, requestId, twclid }) {
     context.waitUntil(sendConversion(token, {
       conversion_time: new Date().toISOString(),
       event_id: eventId,
-      event_source_url: 'https://strangerupon.online/',
+      event_source_url: 'https://strangerlinks.online/',
       conversion_id: conversionId,
       identifiers: [{ twclid }]
     }))

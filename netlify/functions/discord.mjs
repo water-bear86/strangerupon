@@ -35,7 +35,7 @@ export async function handleDiscord(req, context, connect, env) {
       !env.DISCORD_APPLICATION_ID || event.application_id !== env.DISCORD_APPLICATION_ID ||
       !env.DISCORD_GUILD_ID || event.guild_id !== env.DISCORD_GUILD_ID ||
       !env.DISCORD_TICKET_CHANNEL_ID || event.channel_id !== env.DISCORD_TICKET_CHANNEL_ID) {
-    return privateReply('Use /claim in the StrangerUpon ticket channel.')
+    return privateReply('Use /claim in the StrangerLinks ticket channel.')
   }
   const option = event.data.options?.[0]
   const number = option?.name === 'number' && option.type === 3 && typeof option.value === 'string'
@@ -44,7 +44,7 @@ export async function handleDiscord(req, context, connect, env) {
     const linked = await linkDiscord(connect().sql, number, event.member?.user)
     if (!linked) return privateReply('That number is invalid, already claimed or expired. Keep it out of chat.')
     if (linked === 'linked') alertOwner(context, true, env)
-    return privateReply('Ticket claimed. The StrangerUpon owner can now follow up by DM. Please allow direct messages.')
+    return privateReply('Ticket claimed. The StrangerLinks owner can now follow up by DM. Please allow direct messages.')
   } catch {
     return privateReply('Couldn’t claim your ticket right now. Try /claim again in a minute.')
   }

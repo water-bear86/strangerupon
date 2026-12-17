@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
+// Preserve both the registered security-key origin and existing Keychain entry.
 const origin = 'https://strangerupon.online'
 const validKey = key => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key)
 

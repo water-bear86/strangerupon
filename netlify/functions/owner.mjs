@@ -16,6 +16,8 @@ const denied = () => reply({ error: 'Owner authentication failed. Try your secur
 const hash = value => createHash('sha256').update(value).digest()
 const bearer = req => /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('authorization') || '')?.[1]
 
+// Existing security keys are scoped to this legacy relying-party hostname.
+// The rebrand keeps the private queue here; changing it would invalidate sign-in.
 export async function handleOwner(req, connect, env, origin = 'https://strangerupon.online') {
   const data = await readJson(req)
   if (data instanceof Response) return data
@@ -51,7 +53,7 @@ export async function handleOwner(req, connect, env, origin = 'https://strangeru
             rpID, timeout: 100000, userVerification: 'required', allowCredentials: [{ id: owner.credential_id }]
           })
         : await generateRegistrationOptions({
-            rpID, rpName: 'StrangerUpon', userName: 'Queue owner', timeout: 100000,
+            rpID, rpName: 'StrangerLinks', userName: 'Queue owner', timeout: 100000,
             preferredAuthenticatorType: 'securityKey', attestationType: 'none',
             authenticatorSelection: { residentKey: 'discouraged', userVerification: 'required' }
           })

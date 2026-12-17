@@ -67,9 +67,13 @@ test('a direct publication post is still subject to the DNS filter, redirects an
 
 test('excludes the site, its subdomains and Netlify aliases on label boundaries', () => {
   for (const host of [
+    'strangerlinks.online', 'www.strangerlinks.online', 'a.b.STRANGERLINKS.online.',
+    'strangerupon.xyz', 'www.strangerupon.xyz',
     'strangerupon.online', 'www.strangerupon.online', 'a.b.STRANGERUPON.online.',
     'strangerupon.netlify.app', 'deploy-preview-1--strangerupon.netlify.app'
-  ]) assert.throws(() => checkDomain('https://' + host + '/path'), { status: 422, message: /StrangerUpon/ })
+  ]) assert.throws(() => checkDomain('https://' + host + '/path'), { status: 422, message: /StrangerLinks/ })
+  checkDomain('https://notstrangerlinks.online/')
+  checkDomain('https://strangerlinks.online.museum.org/')
   checkDomain('https://notstrangerupon.online/')
   checkDomain('https://strangerupon.online.museum.org/')
 })

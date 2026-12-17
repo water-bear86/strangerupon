@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "StrangerUpon",
-  "short_name": "StrangerUpon",
+  "name": "StrangerLinks",
+  "short_name": "StrangerLinks",
   "description": "Swap a link. Explore a site. Come back and vote.",
   "start_url": "/",
   "scope": "/",

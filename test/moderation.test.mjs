@@ -529,7 +529,7 @@ test('a framing restriction affects only display, follows the final HTML and nev
     [{ 'x-frame-options': 'sameorigin' }, true],
     [{ 'content-security-policy': "default-src https:; frame-ancestors 'self'" }, true],
     [{ 'content-security-policy': "frame-ancestors 'none'" }, true],
-    [{ 'content-security-policy': 'frame-ancestors https://strangerupon.online' }, false],
+    [{ 'content-security-policy': 'frame-ancestors https://strangerlinks.online' }, false],
     [{ 'content-security-policy': "default-src 'none'; frame-ancestors *" }, false],
     [{}, false]
   ]) {

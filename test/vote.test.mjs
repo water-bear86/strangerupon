@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { castVote, config } from '../netlify/functions/vote.mjs'
 
-const origin = 'https://strangerupon.test'
+const origin = 'https://strangerlinks.test'
 const headers = { origin, 'content-type': 'application/json' }
 const ids = { visitor: randomUUID(), requestId: randomUUID() }
 const request = (changes = {}, options = {}) => new Request(origin + '/api/vote', {

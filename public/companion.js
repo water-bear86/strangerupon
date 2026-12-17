@@ -1,4 +1,4 @@
-// Keep visitor and voting data on StrangerUpon. Never pass it to a destination.
+// Keep visitor and voting data on StrangerLinks. Never pass it to a destination.
 window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches
   const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches && !navigator.standalone
@@ -42,7 +42,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
     }
   } else {
     if (!standalone) offerInstall()
-    else tip.textContent = 'Close the site you visit or switch back to StrangerUpon to vote.'
+    else tip.textContent = 'Close the site you visit or switch back to StrangerLinks to vote.'
     const dialog = document.querySelector('#viewer')
     if (dialog?.showModal && 'sandbox' in document.createElement('iframe')) {
       viewer = mobileViewer(dialog)
@@ -124,7 +124,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
       try { localStorage.setItem(key, toggle.checked ? 'on' : 'off') }
       catch { /* The preference still works for this page. */ }
       if (!state.receipt && !state.busy) notify(toggle.checked
-        ? 'Vote in the top bar as you explore.' : 'Return to StrangerUpon to vote.', false)
+        ? 'Vote in the top bar as you explore.' : 'Return to StrangerLinks to vote.', false)
     })
 
     function active() {
@@ -274,7 +274,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
       if (!pin.checked) return win.close()
       const doc = win.document
       styleWindow(doc)
-      doc.title = 'StrangerUpon'
+      doc.title = 'StrangerLinks'
       doc.body.className = 'remote'
       remote = buildControls(win, doc.body)
       win.addEventListener('pagehide', () => {
@@ -326,7 +326,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
 
   function renderControls(remote) {
     const { receipt: current, busy, notice, openLink } = state
-    remote.host.textContent = current?.host || 'StrangerUpon'
+    remote.host.textContent = current?.host || 'StrangerLinks'
     remote.host.title = remote.host.textContent
     remote.offer.hidden = !openLink
     remote.controls.hidden = !!openLink
