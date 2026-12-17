@@ -10,10 +10,15 @@ const reportButton = document.querySelector('#report')
 const next = document.querySelector('#next')
 const elsewhere = document.querySelector('#elsewhere')
 const another = document.querySelector('#another')
+const handoff = document.querySelector('#handoff-dialog')
+const handoffHost = document.querySelector('#handoff-host')
+const handoffOpen = document.querySelector('#handoff-open')
+const handoffClose = document.querySelector('#handoff-close')
 const session = new Map()
 let pending = null
 let busy = false
 let last = null
+let handoffId = null
 let expiryTimer
 
 // Private browsing may disable storage. Keep this tab usable for its lifetime.
@@ -139,13 +144,27 @@ function restorePending(error) {
 function openSite(id, data) {
   const destination = new URL(data.url)
   if (destination.protocol !== 'https:') throw new Error('We couldn’t open that website.')
-  storage('su-last', JSON.stringify({ id, host: destination.hostname, time: data.time ?? Date.now() }))
-  clearPending(id)
+  // Keep the receipt recoverable until the visitor explicitly chooses the link.
+  // Moderation is advisory: only this inert warning opens automatically.
+  storage('su-pending', id)
   pending = null
   input.value = ''
-  message('Opening ' + destination.hostname + '… Use Back to vote.')
-  window.location.assign(destination.href)
+  setBusy(false)
+  saveReceipt({ id, host: destination.hostname, time: data.time ?? Date.now() })
+  handoffHost.textContent = destination.hostname
+  handoffOpen.href = destination.href
+  handoffId = id
+  handoff.showModal()
+  handoffOpen.focus()
 }
+
+handoffOpen.addEventListener('click', () => {
+  handoff.close()
+  if (handoffId) clearPending(handoffId)
+  handoffId = null
+  showReceipt()
+})
+handoffClose.addEventListener('click', () => handoff.close())
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
@@ -166,7 +185,7 @@ form.addEventListener('submit', async event => {
 
 async function sendSwap(request) {
   setBusy(true, true)
-  message(request.url === null ? 'Looking for your swap…' : 'Checking your website… Use Back to vote and keep exploring.')
+  message(request.url === null ? 'Looking for your swap…' : 'Checking your website… This tab stays open for voting.')
   try {
     const data = await post('swap', request)
     openSite(request.requestId, data)
@@ -194,7 +213,7 @@ elsewhere.addEventListener('click', async () => {
   // The voted receipt is also the retry key. Never submit a new swap for a pick.
   const parentId = last.id
   setBusy(true)
-  message('Checking another stranger’s pick… Use Back to vote again.')
+  message('Checking another stranger’s pick… This tab stays open for voting.')
   try {
     const data = await post('elsewhere', { requestId: parentId })
     if (readReceipt()?.id !== parentId) {
