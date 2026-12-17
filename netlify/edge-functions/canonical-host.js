@@ -39,6 +39,6 @@ function redirect(url, origin, status) {
 
 export const config = {
   path: '/*',
-  excludedPath: ['/api/*', '/.netlify/*', '/style.css', '/sw.js'],
-  method: ['GET', 'HEAD']
+  // Guard methods in the handler: Netlify's routing manifest rejects HEAD.
+  excludedPath: ['/api/*', '/.netlify/*', '/style.css', '/sw.js']
 }
