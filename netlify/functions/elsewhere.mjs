@@ -1,6 +1,7 @@
 import { getDatabase } from '@netlify/database'
 import { elsewhere } from '../../exchange.mjs'
 import { ReviewError } from '../../moderation.mjs'
+import { reviewRenderer } from '../../render.mjs'
 import { readReceipt, reply } from '../../receipt-request.mjs'
 
 export const config = {
@@ -16,7 +17,8 @@ export async function handleElsewhere(req, connect, review) {
     const { visitor, requestId } = data
     const { sql } = connect()
     const result = await elsewhere(sql, {
-      visitor, requestId, apiKey: process.env.OPENROUTER_API_KEY, signal: req.signal
+      visitor, requestId, apiKey: process.env.OPENROUTER_API_KEY, signal: req.signal,
+      renderPage: reviewRenderer(process.env)
     }, review)
     return reply(result)
   } catch (error) {

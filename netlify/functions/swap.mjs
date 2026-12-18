@@ -1,6 +1,7 @@
 import { getDatabase } from '@netlify/database'
 import { exchange, report } from '../../exchange.mjs'
 import { ReviewError } from '../../moderation.mjs'
+import { reviewRenderer } from '../../render.mjs'
 import { readReceipt, reply } from '../../receipt-request.mjs'
 import { trackSwap } from '../../x-conversions.mjs'
 
@@ -18,7 +19,9 @@ export async function handleSwap(req, context, connect, review, env = process.en
     const { sql } = connect()
     if (new URL(req.url).pathname === '/api/report') return reply(await report(sql, visitor, requestId, data, context, env))
     const apiKey = env.OPENROUTER_API_KEY
-    const { committed, ...result } = await exchange(sql, { visitor, requestId, url, apiKey }, review)
+    const { committed, ...result } = await exchange(sql, {
+      visitor, requestId, url, apiKey, signal: req.signal, renderPage: reviewRenderer(env)
+    }, review)
     if (committed && data.twclid) trackSwap(context, { visitor, requestId, twclid: data.twclid })
     return reply(result)
   } catch (error) {

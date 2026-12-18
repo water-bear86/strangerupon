@@ -67,7 +67,7 @@ export function exchange(sql, data, review = moderate) {
   return withReviews(sql, data, review, (inspect, signal) => swap(sql, data, inspect, signal))
 }
 
-async function withReviews(sql, { apiKey, signal: caller }, review, run) {
+async function withReviews(sql, { apiKey, signal: caller, renderPage }, review, run) {
   const budget = new AbortController()
   const signal = caller ? AbortSignal.any([caller, budget.signal]) : budget.signal
 
@@ -77,7 +77,7 @@ async function withReviews(sql, { apiKey, signal: caller }, review, run) {
   // Only use the policy of the final pick, never the submission or a rejected candidate.
   const directOnly = new Set()
   const inspect = site => withinDeadline(signal, () => review(site, {
-    apiKey, signal,
+    apiKey, signal, renderPage,
     onFrameBlocked: url => directOnly.add(url),
     checkUrl: async (target, readSignal = signal) => {
       // The initial URL was checked when selected. Redirects and sampled images
@@ -127,7 +127,7 @@ export function elsewhere(sql, data, review = moderate) {
     if (rows[0].outcome !== 'candidate') return discoveryResult(rows[0])
 
     // Request one extra row to distinguish an exhausted collection from a
-    // partial search. Review at most two candidates, each with at most two model calls.
+    // partial search. Review at most two candidates under the same deadline.
     for (const row of rows.slice(0, 2)) {
       if (!(await canHandOff(row.pick_url, inspect))) continue
       if (signal.aborted) throw unavailable()

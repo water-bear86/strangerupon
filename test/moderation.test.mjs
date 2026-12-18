@@ -933,3 +933,182 @@ test('sparse pages cannot rely on corrupt, active or oversized images', async ()
     assert.equal(reviews.length, 0)
   }
 })
+
+const shell = { body: '<title>Draw</title><main id="canvas"></main><script src="/app.js"></script>' }
+const unsure = () => result('{"activity":"unclear","verdict":"cant_tell","reason":"insufficient"}')
+async function captureFixture(text = 'Draw a map of a favourite place with a friend.') {
+  const screenshot = await sharp({ create: { width: 1024, height: 768, channels: 3, background: 'white' } })
+    .jpeg().toBuffer()
+  return { text, html: '<title>Map drawing</title><main>' + text + '</main><input type=password>', screenshot }
+}
+
+test('only a confirmed missing illustration permits a prose-only article review', async () => {
+  const article = { body: '<main><p>' + 'The map shows footpaths between villages in the late 1800s. '.repeat(10) +
+    '</p><figure><img src="gone.jpg"></figure></main>' }
+  for (const status of [404, 410, 403, 500]) {
+    const { options, reviews } = browser(article, { status })
+    if (status === 404 || status === 410) {
+      assert.equal(await moderate(origin, options), origin)
+      assert.equal(reviews.length, 2)
+      assert.equal(JSON.parse(reviews[0].body.state).missingIllustration, true)
+    } else {
+      await assert.rejects(moderate(origin, options), { status: 422, code: 'unverified_visual' })
+      assert.equal(reviews.length, 0)
+    }
+  }
+  const { options, reviews } = browser(sparse, { status: 404 })
+  await assert.rejects(moderate(origin, options), { status: 422, code: 'unverified_visual' })
+  assert.equal(reviews.length, 0)
+})
+
+test('a JS shell escalates before billing and sends a thumbnail plus visible text to both reviewers', async () => {
+  const { options, calls, reviews } = browser({ status: 301, headers: { location: '/gallery' } }, shell,
+    { body: 'draw()', headers: { 'content-type': 'application/javascript' } })
+  const checked = []
+  options.checkUrl = url => checked.push(url)
+  let renders = 0
+  let renderSignal
+  options.renderPage = async ({ document, load, signal }) => {
+    renders++
+    renderSignal = signal
+    assert.equal(document.url, origin + 'gallery')
+    assert.equal(document.bytes.toString(), shell.body)
+    assert.equal((await load(origin + 'app.js', 'script')).bytes.toString(), 'draw()')
+    return captureFixture()
+  }
+  assert.equal(await moderate(origin, options), origin + 'gallery')
+  assert.equal(renderSignal.aborted, true)
+  assert.equal(renders, 1)
+  assert.deepEqual(checked, [origin, origin + 'gallery', origin + 'app.js'])
+  assert.equal(calls[2].hostname, publicIp.address)
+  assert.equal(calls[2].headers.Authorization, undefined)
+  assert.equal(reviews.length, 2)
+  const [state, image] = reviews[0].body.state
+  assert.equal(JSON.parse(state).deviceHints.passwordField, true)
+  assert.match(JSON.parse(state).visibleText, /Draw a map/)
+  assert.deepEqual(reviews[1].body.messages[1].content[1], image)
+  assert.match(JSON.parse(reviews[1].body.messages[1].content[0].text).visibleText, /Draw a map/)
+  assert.match(image.image_url.url, /^data:image\/jpeg;base64,/)
+})
+
+test('uncertainty at either stage permits just one escalation, always starting over with Jev', async () => {
+  const capture = await captureFixture()
+  for (const stage of ['device', 'content']) {
+    for (const terminal of ['approve', 'uncertain', 'unsafe']) {
+      const { options, models, reviews } = browser({ body: html + '<a download>Get the map</a>' })
+      let renders = 0
+      options.renderPage = async () => { renders++; return capture }
+      models.device = () => decision(renders && terminal === 'unsafe' ? 'unsafe'
+        : stage === 'device' && (!renders || terminal === 'uncertain') ? 'cant_tell' : 'safe')
+      models.content = () => stage === 'content' && (!renders || terminal === 'uncertain') ? unsure() : result()
+      if (terminal === 'approve') assert.equal(await moderate(origin, options), origin)
+      else await assert.rejects(moderate(origin, options), { status: 422,
+        code: terminal === 'unsafe' ? 'device_flag' : 'unverified_' + stage })
+      assert.equal(renders, 1)
+      const start = stage === 'device' ? 1 : 2
+      assert.equal(reviews[start].url, decisions)
+      assert.equal(reviews.length, start + (terminal === 'unsafe' || (terminal === 'uncertain' && stage === 'device') ? 1 : 2))
+      const state = JSON.parse(reviews[start].body.state[0])
+      assert.match(state.text, /hundred years/)
+      assert.match(state.visibleText, /Draw a map/)
+      assert.deepEqual(state.deviceHints, { downloadLink: true, passwordField: true })
+    }
+  }
+})
+
+test('definite rejections, provider errors and blocked URLs never open the browser', async () => {
+  for (const failure of ['adult', 'device', 'content', 'provider', 'policy', 'private']) {
+    const { options, models } = browser(failure === 'adult' ? { body: '<title>NSFW</title>' }
+      : failure === 'private' ? { body: '<img src="https://127.0.0.1/private.jpg">' } : { body: html })
+    let renders = 0
+    options.renderPage = async () => { renders++; return null }
+    if (failure === 'device') models.device = () => decision('unsafe')
+    if (failure === 'provider') models.content = () => new Response(null, { status: 503 })
+    if (failure === 'content') models.content = () => result('{"activity":"original_work","verdict":"not_pg","reason":"offensive"}')
+    if (failure === 'policy') options.checkUrl = () => { throw new ReviewError(422, 'Blocked') }
+    await assert.rejects(moderate(origin, options), { status: failure === 'provider' ? 503 : 422 })
+    assert.equal(renders, 0)
+  }
+})
+
+test('blocked or excessive subresources cannot get a connection or a model verdict', async () => {
+  const script = { body: 'void 0', headers: { 'content-type': 'text/javascript' } }
+  for (const mode of ['private', 'secret', 'reported', 'origin', 'redirect', 'budget', 'bytes']) {
+    const { options, calls, reviews } = browser(shell, ...(mode === 'redirect'
+      ? [{ status: 302, headers: { location: 'https://cdn.org/app.js' } }]
+      : Array(14).fill(mode === 'bytes' ? { ...script, body: Buffer.alloc(1024 * 1024) } : script)))
+    options.resolveHost = async () => [mode === 'private' && calls.length ? { address: '127.0.0.1', family: 4 } : publicIp]
+    options.checkUrl = url => { if (mode === 'reported' && url !== origin) throw new ReviewError(422, 'Reported') }
+    options.renderPage = async ({ load }) => {
+      assert.equal(await load(origin + 'worker.js', 'worker'), null)
+      const target = mode === 'origin' ? 'https://cdn.org/app.js' : origin + 'app.js' + (mode === 'secret' ? '?token=abc' : '')
+      for (let i = 0; i < 14; i++) await load(target, 'script')
+      return captureFixture()
+    }
+    await assert.rejects(moderate(origin, options), { status: 422 })
+    assert.equal(reviews.length, 0)
+    assert.equal(calls.length, ({ redirect: 2, budget: 13, bytes: 6 })[mode] ?? 1)
+  }
+})
+
+test('blank screenshots, flagged rendered text, browser errors and cancellation stop review without exposing details', async t => {
+  const warnings = t.mock.method(console, 'warn', () => {})
+  for (const mode of ['blank', 'flagged', 'unavailable', 'abort']) {
+    const { options, reviews } = browser(shell)
+    const controller = new AbortController()
+    options.signal = controller.signal
+    options.renderPage = async ({ signal }) => {
+      if (mode === 'unavailable') throw new Error('private browser endpoint')
+      if (mode === 'abort') {
+        controller.abort()
+        assert.equal(signal.aborted, true)
+        return new Promise(() => {})
+      }
+      return captureFixture(mode === 'flagged' ? 'NSFW' : '')
+    }
+    await assert.rejects(moderate(origin, options), error =>
+      error.status === (['blank', 'flagged'].includes(mode) ? 422 : 503) && !error.message.includes('private'))
+    assert.equal(reviews.length, 0)
+  }
+  assert.deepEqual(warnings.mock.calls.map(c => c.arguments), [
+    ['Review unavailable', 'browser', 'capture_failed'], ['Review unavailable', 'browser', 'deadline']
+  ])
+})
+
+test('a failed visual can recover on a checked reload but cannot be omitted from the preview', async () => {
+  const capture = await captureFixture()
+  for (const reload of [true, false]) {
+    const { options, calls, reviews } = browser(sparse, { status: 500 }, await still(500, 400))
+    options.renderPage = async ({ load }) => {
+      if (reload) await load(origin + 'go.gif', 'image')
+      return capture
+    }
+    if (reload) {
+      assert.equal(await moderate(origin, options), origin)
+      assert.deepEqual(calls.map(req => req.path), ['/', '/go.gif', '/go.gif'])
+      assert.equal(reviews.length, 2)
+      assert.equal(reviews[0].body.state.length, 3) // text, restored image, viewport
+    } else {
+      await assert.rejects(moderate(origin, options), { status: 422, code: 'unverified_visual' })
+      assert.equal(reviews.length, 0)
+    }
+  }
+})
+
+test('a slow browser has its own ceiling and cannot extend the shared review deadline', async t => {
+  const timer = new AbortController()
+  const shared = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', ms => ms === 6500 ? timer.signal : new AbortController().signal)
+  const { options, reviews } = browser(shell)
+  options.signal = shared.signal
+  let captureSignal
+  options.renderPage = async ({ signal }) => {
+    captureSignal = signal
+    timer.abort()
+    return new Promise(() => {})
+  }
+  await assert.rejects(moderate(origin, options), { status: 503 })
+  assert.equal(captureSignal.aborted, true)
+  assert.equal(shared.signal.aborted, false)
+  assert.equal(reviews.length, 0)
+})

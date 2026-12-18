@@ -60,6 +60,8 @@ npm test
 
 The build checks JavaScript syntax. The tests run offline with PGlite, the actual SQL migrations and simulated network responses. They need no API keys.
 
+With Google Chrome installed, `npm run test:browser` runs the JavaScript rendering fixtures in a fresh sandboxed browser. The browser stays offline and both model responses are simulated.
+
 ## Run your own instance
 
 1. Create a separate Netlify project with [Netlify Database](https://docs.netlify.com/build/data-and-storage/netlify-database/). Link your checkout to it with `npx netlify-cli link`.
@@ -86,9 +88,9 @@ The private number is separate from the owner reference. The database stores onl
 
 ## What gets reviewed
 
-Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/), checks each redirect and collects one sample of the page. Each page that clears the local filters can use up to two billed OpenRouter requests within one nine-second model timeout.
+Only submit links you’re comfortable sharing with strangers. The server checks the hostname with [Cloudflare for Families](https://developers.cloudflare.com/1.1.1.1/setup/) and checks each redirect. An ordinary review uses up to two billed OpenRouter requests within nine seconds. A browser retry can bring the total to four per page.
 
-1. [Jev 1.14](https://openrouter.ai/docs/guides/community/multimodal-decisions) checks for device and account threats such as phishing, fake updates and malicious downloads. It sees the final URL, excerpts, media descriptions, any sampled images and simple indicators of password fields, download links and installers. The server does not submit forms or run the page's code.
+1. [Jev 1.14](https://openrouter.ai/docs/guides/community/multimodal-decisions) checks for device and account threats such as phishing, fake updates and malicious downloads. It sees the final URL, excerpts, media descriptions, any sampled images and simple indicators of password fields, download links and installers. The initial review reads HTML without running scripts.
 2. Only after Jev clears the page, GPT-4.1 mini reviews the same evidence for suitability for a 13-year-old and classifies what a stranger can do on that page. The server requires both a safe verdict and a public work, game, tool, collection or community people can explore. It skips routine organization pages, self-promotion and stores. A football club’s fixture list is a poor fit, while its historical photo archive can qualify. A public art gallery can offer optional minting as long as visitors can explore the art without connecting a wallet.
 
 The server checks the full extracted text against local filters before sampling. Both reviewers get up to 20,000 characters of main text. Longer pages contribute five excerpts spaced from start to finish. Headings, menu labels, media descriptions, conditional text and content outside the main section help distinguish a collection from its navigation and shop. If the combined page description exceeds 28,000 UTF-8 bytes, the server takes shorter samples across the same page.
@@ -97,9 +99,23 @@ With fewer than 12 characters of body text, the server requires visual evidence 
 
 Every image gets the same HTTPS, domain, public IP and redirect checks as the page. The page and images share seven seconds. Downloads are limited to 1 MiB each. Gzip-compressed HTML can expand to 10 MiB. Larger pages get a size-specific rejection before either model runs. Both reviewers receive the same JPEG samples, resized proportionally and padded when needed to keep each side between 280 and 512 pixels. The original files and their metadata stay out of both requests.
 
-Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. Failed submissions and reviewer outages leave the queue unchanged. If the selected link was reported and no backup qualifies, the server replaces just that link with the approved submission. It tells the visitor their link was queued without issuing a voting receipt or counting a conversion.
+A missing illustration (HTTP 404 or 410) can be skipped on a page with at least 240 characters of text that is not predominantly controls. A failed security check, inaccessible image or corrupt file never qualifies for that exception.
+
+If the initial sample is too sparse or a reviewer cannot decide, the server can request one isolated browser preview. The browser runs page scripts and returns visible text, markup for local safety checks and one screenshot. The server combines that evidence with the original sample and starts again with Jev. A clear rejection ends review immediately. Both reviewers must approve the final evidence. An inconclusive result keeps the submission out of the queue.
+
+A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. Failed submissions and reviewer outages leave the queue unchanged. If the selected link was reported and no backup qualifies, the server replaces just that link with the approved submission. It tells the visitor their link was queued without issuing a voting receipt or counting a conversion.
 
 Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. **Report this site** quarantines the exact URL using the voting receipt. The reviewer also checks redirects and sampled image URLs against that list before fetching them. This does not block every variation of a link or an entire domain. The separate feedback form does not quarantine links.
+
+## Browser review setup
+
+For production, set `REVIEW_BROWSER_WS` as a server-only Netlify Functions secret pointing to an authenticated `wss://` Chrome DevTools Protocol endpoint. Use a disposable sandboxed browser per connection, blocked outbound network access, a short session lifetime and no recording. The endpoint receives the public page URL, HTML and permitted assets. Keep it separate from production data and credentials. Never expose a personal browser’s debugging port. No Brave Search key is used.
+
+For Netlify Dev with Google Chrome installed, use `REVIEW_BROWSER_LOCAL=chrome`. Local launch requires `NETLIFY_DEV=true`. Without either configuration the ordinary review and missing-illustration handling still work. Pages that need a browser cannot pass. The function logs `browser_unconfigured` in that case.
+
+The browser has 6.5 seconds to replay the checked HTML offline. The server can supply up to 12 additional same-origin HTTPS requests including redirects, limited to 1 MiB per asset and 4 MiB total. The same URL, DNS, IP and quarantine checks apply. Scripts, styles, raster images and JSON or plain-text GET requests can load. No browser cookies, form submissions or third-party scripts are forwarded. Pages that require a login, external scripts or unsupported media can remain unreviewable.
+
+The logs distinguish page extraction, visual evidence, device review and content review using fixed categories. They exclude the submitted URL, page contents, screenshot and raw reviewer responses.
 
 ## Source guide
 
@@ -116,6 +132,7 @@ Sampling can miss other images, animation frames, video, JavaScript-rendered con
 | `receipt-request.mjs` | Checks requests and hashes browser IDs |
 | `exchange.mjs` | Applies domain rules and coordinates exchanges |
 | `moderation.mjs` | Retrieves and reviews public pages |
+| `render.mjs` | Captures a restricted browser preview for inconclusive reviews |
 | `visual.mjs` | Validates raster images and samples bounded animation frames |
 | `netlify/database/migrations/` | Postgres tables and atomic swap function |
 | `test/` | Moderation, retry, reporting and concurrency tests |

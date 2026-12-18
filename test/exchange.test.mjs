@@ -541,6 +541,42 @@ describe('Postgres exchange', () => {
     }
   })
 
+  test('a rendered submission still requires two approvals before any database write', async () => {
+    const original = await pending()
+    const before = await queued()
+    const { default: sharp } = await import('sharp')
+    const screenshot = await sharp({ create: { width: 800, height: 600, channels: 3, background: 'white' } })
+      .jpeg().toBuffer()
+    for (const failure of ['unsafe', 'uncertain', 'browser']) {
+      const next = { ...request('visitor', a), apiKey: 'fixture', renderPage: async () => {
+        if (failure === 'browser') throw new Error('Disconnected')
+        return { screenshot, text: 'This is an atlas of our world.', html: '<main>An atlas</main>' }
+      } }
+      await assert.rejects(swap(next, (url, options) => moderate(url, {
+        ...options, checkUrl: checkDomain,
+        resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+        request(config, resolve) {
+          const response = Readable.from([Buffer.from('<main></main>')])
+          response.statusCode = 200
+          response.headers = { 'content-type': 'text/html' }
+          resolve(response)
+          return response
+        },
+        fetchModel: async endpoint => {
+          if (endpoint.endsWith('/decisions')) {
+            const choice = failure === 'unsafe' ? 'unsafe' : 'safe'
+            return Response.json({ answers: { device: { type: 'choice', choice } } })
+          }
+          const content = JSON.stringify({ assessment: { activity: 'unclear', verdict: 'cant_tell', reason: 'insufficient' } })
+          return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
+        }
+      })), { status: failure === 'browser' ? 503 : 422 })
+      assert.deepEqual(await pending(), original)
+      assert.deepEqual(await queued(), before)
+      assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+    }
+  })
+
   test('a stalled waiting page uses a reviewed backup within the shared swap deadline', async t => {
     await swap(request('first', a))
     await db.exec("UPDATE waiting SET checked_at = now() - interval '1 hour'")
