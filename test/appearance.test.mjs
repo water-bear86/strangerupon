@@ -11,13 +11,17 @@ const csp = (await readFile(new URL('../netlify.toml', import.meta.url), 'utf8')
 )[1]
 
 // All traffic stays in the fixture, including the X script and the framed destination.
-async function home(t, mobile) {
-  const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+async function home(t, mobile, { reducedMotion = 'no-preference', reward = false } = {}) {
+  const binary = process.env.STRANGERLINKS_TEST_CHROMIUM_PATH
+  const browser = await chromium.launch(binary
+    ? { executablePath: binary, chromiumSandbox: process.env.STRANGERLINKS_TEST_NO_SANDBOX !== '1' }
+    : { channel: 'chrome', chromiumSandbox: true })
   t.after(() => browser.close())
   const page = await browser.newPage({
     viewport: mobile ? { width: 375, height: 667 } : { width: 1280, height: 800 },
     isMobile: mobile,
     hasTouch: mobile,
+    reducedMotion,
     serviceWorkers: 'block'
   })
   page.setDefaultTimeout(6000)
@@ -44,7 +48,8 @@ async function home(t, mobile) {
     calls.push({ path: url.pathname, data })
     switch (url.pathname) {
       case '/api/swap':
-        return route.fulfill({ json: { url: 'https://maps.example/' } })
+        return route.fulfill({ json: { url: 'https://maps.example/',
+          ...(reward && data.url && { reward: { host: 'gallery.example' } }) } })
       case '/api/vote':
         return route.fulfill({ json: { host: 'maps.example', vote: data.vote, score: data.vote } })
       case '/api/elsewhere':
@@ -126,5 +131,54 @@ browserTest('mobile appearances keep the viewer, voting, help and private feedba
   await page.click('#viewer .close')
   assert.equal(await page.textContent('#score'), '-1')
   assert.equal(calls.find((c) => c.data.action === 'create').data.message, 'A private test')
+  assert.deepEqual(errors, [])
+})
+
+browserTest('First Find celebrates a successful swap and downloads a square PNG', async t => {
+  const { page, errors, calls } = await home(t, false, { reward: true })
+  await page.fill('#url', 'https://gallery.example/private?token=discard')
+  await page.click('#swap button')
+  await page.waitForSelector('#handoff-dialog[open] #first-find:not([hidden])')
+  assert.match(await page.textContent('#first-find-title'), /gallery\.example/)
+  assert.doesNotMatch(await page.textContent('#first-find'), /discard|private/)
+  assert.equal(await page.locator('.first-find-confetti').count(), 1)
+  assert.equal(await page.textContent('#handoff-host'), 'maps.example')
+  assert.equal(calls.filter(c => c.path === '/api/swap').length, 1)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#first-find-save')])
+  assert.equal(download.suggestedFilename(), 'strangerlinks-first-find.png')
+  const png = await readFile(await download.path())
+  assert.equal(png.subarray(1, 4).toString(), 'PNG')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1080])
+  await page.click('#handoff-close')
+  await page.waitForSelector('#first-find-home #first-find:not([hidden])')
+  await page.click('#first-find-close')
+  assert.equal(await page.isVisible('#first-find'), false)
+  assert.deepEqual(errors, [])
+})
+
+browserTest('mobile First Find keeps the share card without motion and does not replay on recovery', async t => {
+  const { page, errors } = await home(t, true, { reducedMotion: 'reduce', reward: true })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: data => data.files[0].type === 'image/png' })
+    Object.defineProperty(navigator, 'share', { value: async data => {
+      window.sharedCard = { name: data.files[0].name, text: data.text }
+    } })
+  })
+  await page.reload()
+  await page.fill('#url', 'https://gallery.example/')
+  await page.click('#swap button')
+  await page.waitForSelector('#first-find-share:not([hidden])')
+  assert.equal(await page.locator('.first-find-confetti').count(), 0)
+  const bounds = await page.locator('#first-find-card').boundingBox()
+  assert.ok(bounds.width > 100 && bounds.x >= 0 && bounds.x + bounds.width <= 375)
+  await page.click('#first-find-share')
+  assert.deepEqual(await page.evaluate(() => window.sharedCard), {
+    name: 'strangerlinks-first-find.png',
+    text: 'I left a new corner of the web on StrangerLinks. https://strangerlinks.online/'
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Recover my swap' }).click()
+  await page.waitForSelector('#handoff-dialog[open]')
+  assert.equal(await page.isVisible('#first-find'), false)
   assert.deepEqual(errors, [])
 })

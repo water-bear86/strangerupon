@@ -130,6 +130,7 @@ async function post(route, body) {
     const error = new Error(data.error || 'Please try again.')
     error.status = response.status
     error.receipt = data.receipt
+    error.reward = data.reward
     throw error
   }
   return data
@@ -215,6 +216,7 @@ handoff.addEventListener('close', () => {
   handoffId = null
   handoffOpen.removeAttribute('href')
   handoffHost.textContent = ''
+  window.firstFind?.returnHome()
   syncCompanion()
 })
 
@@ -236,15 +238,18 @@ form.addEventListener('submit', async event => {
 })
 
 async function sendSwap(request) {
+  if (request.url !== null) window.firstFind?.clear()
   setBusy(true, true)
   message(request.url === null ? 'Looking for your swap…' : 'Checking your website…')
   try {
     const data = await post('swap', request)
     openSite(request.requestId, data)
+    if (data.reward) window.firstFind?.show(data.reward, handoff)
   } catch (error) {
     setBusy(false)
     if (restorePending(error)) return
     showError(error)
+    if (error.reward) window.firstFind?.show(error.reward)
     if (!error.status) offerRecovery()
     else if (request.url !== null || error.status === 404) clearPending(request.requestId)
     if (request.url !== null) {

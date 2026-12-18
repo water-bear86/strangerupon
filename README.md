@@ -42,6 +42,12 @@ A random browser ID helps prevent you from getting your own link back. The serve
 
 The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Reports block the exact link. Recommendations skip all queued links and use the last 24 hours of receipts to avoid recently seen or submitted hosts. Each tap on **Take me somewhere else** checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
 
+## First Find rewards
+
+When a new site passes review and enters the swap queue, its contributor gets a brief confetti burst and a square **First Find** card. They can use **Share card** on browsers that support sharing files, or **Save PNG** and post the image manually. The card contains the reviewed hostname and StrangerLinks branding, not the submitted URL, a receipt, or a visitor ID. It never posts automatically. Reduced-motion visitors still get the card.
+
+The reward is one per reviewed hostname (bare and `www` count as one), not one per URL. The new migration seeds the history from records still available at rollout and stores only hostname hashes going forward. Sites with no surviving historical record cannot be backfilled. Retries and recovered handoffs do not issue another reward. Apply the database migration with the usual Netlify deployment before serving the updated swap function.
+
 ## Domain migration
 
 The public name is StrangerLinks and the canonical address is https://strangerlinks.online/. Keep the existing Netlify project and production database. The edge function in `netlify/edge-functions/canonical-host.js` permanently redirects public GET/HEAD requests from the old domains, preserving paths and query strings. It does not redirect API requests, POST bodies, the old service worker, or the stylesheet needed by the private queue. Previews and unrelated hostnames pass through.

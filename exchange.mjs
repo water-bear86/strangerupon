@@ -254,16 +254,21 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
     const replacement = backup?.url ?? (state.flagged ? incoming : null)
     if (signal.aborted) throw unavailable()
     const [result] = await sql`
-      SELECT * FROM exchange_site(${visitor}, ${requestId}, ${incoming}, ${state.revision},
+      SELECT * FROM exchange_site_reward(${visitor}, ${requestId}, ${incoming}, ${state.revision},
         ${replacement}, ${backup?.fromCollection ?? false})`
+    const reward = result.first_find_host ? { host: result.first_find_host } : null
     switch (result.outcome) {
-      case 'ok': return { url: result.destination, committed: result.committed }
+      case 'ok': return { url: result.destination, committed: result.committed, ...(reward && { reward }) }
       case 'vote': // Another tab swapped during review. Re-read its pending receipt.
       case 'retry': continue
       case 'duplicate': throw duplicate()
       case 'rejected': throw reportedLink()
       case 'unavailable': throw blockedReceipt(503)
-      case 'advanced': throw new ReviewError(409, recoveredMessage, 'advanced')
+      case 'advanced': {
+        const error = new ReviewError(409, recoveredMessage, 'advanced')
+        if (reward) error.reward = reward
+        throw error
+      }
       default: throw unavailable()
     }
   }

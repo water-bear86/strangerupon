@@ -1,0 +1,22 @@
+#first-find:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: .65rem;
+  margin: 1rem 0;
+}
+#first-find-title, #first-find-note { margin: 0; text-align: center; overflow-wrap: anywhere; }
+#first-find-card {
+  display: block;
+  width: min(100%, 16rem);
+  height: auto;
+  border: 1px solid #111329;
+}
+.first-find-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.first-find-confetti {
+  position: fixed;
+  z-index: 2147483647;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

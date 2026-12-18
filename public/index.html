@@ -31,6 +31,8 @@
   <link rel="stylesheet" href="/appearance.css">
   <script src="/appearance.js" defer></script>
   <script src="/companion.js" defer></script>
+  <link rel="stylesheet" href="/first-find.css">
+  <script src="/first-find.js" defer></script>
   <script src="/app.js" defer></script>
 <!-- X conversion tracking base code -->
 <script>
@@ -303,6 +305,18 @@ twq('config','rltx9');
       <input type="checkbox" id="viewer-enabled" checked autocomplete="off">
       Keep vote controls on screen
     </label>
+    <div id="first-find-home">
+      <section id="first-find" aria-labelledby="first-find-title" hidden>
+        <p id="first-find-title" role="status"></p>
+        <canvas id="first-find-card" width="1080" height="1080" role="img" aria-label="StrangerLinks First Find share card"></canvas>
+        <div class="first-find-actions">
+          <button id="first-find-share" type="button" hidden>Share card</button>
+          <button id="first-find-save" type="button" disabled>Save PNG</button>
+          <button id="first-find-close" type="button">Dismiss card</button>
+        </div>
+        <p id="first-find-note" role="status" hidden></p>
+      </section>
+    </div>
     <p id="status" role="status" aria-live="polite">Swap a link. Explore a site. Come back and vote.</p>
     <button type="button" class="tool" id="install" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
@@ -358,6 +372,7 @@ twq('config','rltx9');
     <button type="button" id="handoff-view" class="action" hidden>Open with vote controls</button>
     <a id="handoff-open" class="action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open website in a new tab</a>
     <button type="button" id="handoff-close">Stay on StrangerLinks</button>
+    <div id="first-find-slot"></div>
   </dialog>
   <dialog id="viewer" aria-label="StrangerLinks site viewer">
     <div class="viewer-bar">

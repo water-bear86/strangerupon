@@ -47,7 +47,7 @@ async function swap(data, path = '/api/swap', review = async url => url) {
 test('a new swap sends only click attribution and event metadata to X', async () => {
   const data = submission()
   const start = Date.now()
-  assert.deepEqual(await swap(data), { status: 200, body: { url: seed }, scheduled: 1 })
+  assert.deepEqual(await swap(data), { status: 200, body: { url: seed, reward: { host: 'museum.org' } }, scheduled: 1 })
   assert.equal(post.mock.callCount(), 1)
   const [url, options] = post.mock.calls[0].arguments
   assert.equal(url, 'https://ads-api.x.com/12/measurement/conversions/rltx9')
@@ -112,7 +112,7 @@ test('rejected swaps and invalid attribution or configuration do not contact X',
 test('X failures cannot interrupt the handoff or undo the exchange', async () => {
   post.mock.mockImplementation(async () => { throw new Error('offline') })
   const data = submission()
-  assert.deepEqual(await swap(data), { status: 200, body: { url: seed }, scheduled: 1 })
+  assert.deepEqual(await swap(data), { status: 200, body: { url: seed, reward: { host: 'museum.org' } }, scheduled: 1 })
   post.mock.mockImplementation(async () => new Response('', { status: 503 }))
   assert.equal((await swap(submission())).body.url, data.url)
   assert.equal(post.mock.callCount(), 2)
