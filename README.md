@@ -42,6 +42,18 @@ A random browser ID helps prevent you from getting your own link back. The serve
 
 The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Reports block the exact link. Recommendations skip all queued links and use the last 24 hours of receipts to avoid recently seen or submitted hosts. Each tap on **Take me somewhere else** checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
 
+## First Find rewards
+
+When a new site passes review and enters the swap queue, its contributor gets a brief confetti burst and a square **First Find** card. They can use **Share card** on browsers that support sharing files, or **Save PNG** and post the image manually. The card contains the reviewed hostname and StrangerLinks branding, not the submitted URL, a receipt, or a visitor ID. It never posts automatically. Reduced-motion visitors still get the card.
+
+The share card reads “FIRST FIND”, “Website number: N” and “strangerlinks.online”. The server issues a number only when it records a new reward; recovery reuses that number. The reward is one per reviewed hostname (bare and `www` count as one), not one per URL. The new migration seeds the history from records still available at rollout and stores only hostname hashes going forward. Sites with no surviving historical record cannot be backfilled. A lost handoff response can recover the same card from its original receipt, without issuing another reward or triggering confetti again. Apply the database migration with the usual Netlify deployment before serving the updated swap function.
+
+## Mobile and desktop navigation
+
+- Desktop: select or click the address field to pin controls in browsers that support Document Picture-in-Picture. **Swap & open** opens a reviewed pick in a separate tab without embedding it. The floating panel provides voting, next pick, and a return to reporting. If a browser blocks the tab, the site offers one explicit Open site action.
+- Mobile web: the pick opens in the current tab once the voting receipt is stored. Back restores the receipt.
+- Native: run `npm ci && npm run sync` inside `mobile/`. Open the iOS project in Xcode or the Android project in Android Studio. The bundled UI uses a separate OS browser surface (Done/Back returns to the receipt), and the native share sheet shares the generated card. Store or TestFlight distribution requires a signing team, device validation, and a store listing; it is not part of the Netlify deployment. No production secrets are bundled.
+
 ## Domain migration
 
 The public name is StrangerLinks and the canonical address is https://strangerlinks.online/. Keep the existing Netlify project and production database. The edge function in `netlify/edge-functions/canonical-host.js` permanently redirects public GET/HEAD requests from the old domains, preserving paths and query strings. It does not redirect API requests, POST bodies, the old service worker, or the stylesheet needed by the private queue. Previews and unrelated hostnames pass through.

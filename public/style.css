@@ -365,7 +365,7 @@ dialog .fine { font-size: 14px; color: #4c4941 }
   text-decoration: none;
 }
 #handoff-open:hover { color: var(--ink); background: #ff6b36; transform: translateY(-1px) }
-#handoff-close { width: 100%; min-height: 44px; margin-top: .55em; text-decoration: underline }
+#handoff-close { width: 44px; min-height: 44px; text-decoration: none }
 #handoff-close:hover { color: var(--blue) }
 #problem-message, dialog select {
   display: block;

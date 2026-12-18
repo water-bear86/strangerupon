@@ -11,7 +11,11 @@ export const reply = (data, status = 200) => Response.json(data, {
 })
 
 export async function readJson(req) {
-  if (req.method !== 'POST' || req.headers.get('origin') !== new URL(req.url).origin ||
+  const target = new URL(req.url).origin
+  const origin = req.headers.get('origin')
+  const bundledApp = target === 'https://strangerlinks.online' &&
+    (origin === 'capacitor://localhost' || origin === 'https://localhost')
+  if (req.method !== 'POST' || (origin !== target && !bundledApp) ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return reply({ error: 'Please use StrangerLinks to send this request.' }, 403)
   }

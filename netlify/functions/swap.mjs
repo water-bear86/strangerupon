@@ -28,7 +28,7 @@ export async function handleSwap(req, context, connect, review, env = process.en
     if (error instanceof ReviewError) {
       // Only fixed categories. Never include an input, browser ID or model response.
       if (error.status < 500) console.info('Swap declined', error.status, error.code || 'other')
-      return reply({ error: error.message, receipt: error.receipt }, error.status)
+      return reply({ error: error.message, receipt: error.receipt, reward: error.reward }, error.status)
     }
     // Never log site URLs, submitted data, connection details, or credentials.
     console.error('Swap failed', error.name, error.code)

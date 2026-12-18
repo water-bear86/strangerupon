@@ -146,6 +146,46 @@ describe('Postgres exchange', () => {
   afterEach(() => db.exec('ROLLBACK'))
   after(() => db.close())
 
+  test('first find is won once by reviewed host, not by page, request, or visitor', async () => {
+    const first = request('one', 'https://link-demo.net/start')
+    const result = await swap(first, async url => url === first.url ? 'https://www.museum.org/maps' : url)
+    assert.deepEqual(result.reward, { host: 'www.museum.org', number: 1 })
+    const recoveredReward = { host: 'www.museum.org', number: 1, recovered: true }
+    assert.deepEqual((await swap(first, assert.fail)).reward, recoveredReward)
+    assert.deepEqual((await swap({ ...first, url: null }, assert.fail)).reward, recoveredReward)
+    const next = await swap(request('two', b))
+    assert.equal(next.url, 'https://www.museum.org/maps')
+    assert.equal(next.reward, undefined)
+    assert.deepEqual((await swap(request('three', 'https://new-gallery.net/'))).reward, { host: 'new-gallery.net', number: 2 })
+    await sql`DELETE FROM receipts`
+    assert.equal((await swap(request('four', c))).reward, undefined)
+  })
+
+  test('existing starter hosts and rejected reviews do not create a first find', async () => {
+    const rejected = request('one', 'https://not-reviewed.net/')
+    await assert.rejects(swap(rejected, async () => { throw new ReviewError(422, 'Rejected') }), { status: 422 })
+    assert.deepEqual(await sql`SELECT site_key FROM rewarded_site_history
+      WHERE site_key = reward_site_key('not-reviewed.net')`, [])
+    const known = await swap(request('two', 'https://gutenberg.org/example'))
+    assert.equal(known.reward, undefined)
+  })
+
+  test('same-host submissions racing through review get one reward', async () => {
+    // Use a rendezvous so both requests observe the same queue revision before
+    // the SQL recheck. The losing request retries against the updated queue.
+    const rendezvous = Promise.withResolvers()
+    let arrivals = 0
+    const review = async url => {
+      if (url === a || url === b) {
+        if (++arrivals === 2) rendezvous.resolve()
+        await rendezvous.promise
+      }
+      return url
+    }
+    const results = await Promise.all([swap(request('one', a), review), swap(request('two', b), review)])
+    assert.equal(results.filter(r => r.reward?.host === 'museum.org').length, 1)
+  })
+
   test('only the destination framing policy can disable the mobile viewer', async () => {
     const first = await swap(request('one', a), async (url, options) => {
       if (url === seed) options.onFrameBlocked(url)
@@ -659,6 +699,20 @@ describe('Postgres exchange', () => {
       ('https://www.firstsounds.org/'), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/')`
     await assert.rejects(swap(next), { status: 409, code: 'advanced' })
     assert.deepEqual(await queued(), [b, c])
+    assert.deepEqual(await sql`SELECT * FROM receipts WHERE visitor = ${next.visitor}`, [])
+  })
+
+  test('a first contribution accepted during quarantine recovery earns a card without a handoff', async () => {
+    const first = request('one', a)
+    await swap(first)
+    await vote(first, -1)
+    await swap(request('one', b))
+    const next = request('recovery', 'https://recovery-gallery.net/')
+    await sql`INSERT INTO quarantine (url) VALUES
+      (${a}), ('https://www.firstsounds.org/'), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/'), (${seed})
+      ON CONFLICT DO NOTHING`
+    await assert.rejects(swap(next), { status: 409, code: 'advanced', reward: { host: 'recovery-gallery.net', number: 2 } })
+    await assert.rejects(swap(next), error => error.code === 'duplicate' && !error.reward)
     assert.deepEqual(await sql`SELECT * FROM receipts WHERE visitor = ${next.visitor}`, [])
   })
 

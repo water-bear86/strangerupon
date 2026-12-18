@@ -1,3 +1,4 @@
+const navigation = window.strangerNavigation
 const form = document.querySelector('#swap')
 const input = document.querySelector('#url')
 const button = form.querySelector('button')
@@ -30,6 +31,7 @@ const companion = window.createCompanion?.({
   explore: takeElsewhere,
   accept: acceptHandoff,
   stay: () => handoff.close(),
+  report: () => { window.focus(); reportButton.click() },
   notify: (text, error = true) => message(text, error)
 })
 
@@ -47,7 +49,7 @@ function syncCompanion() {
 function storage(name, value) {
   if (value !== undefined) session.set(name, value)
   try {
-    const store = name === 'su-pending' ? sessionStorage : localStorage
+    const store = (name === 'su-pending' || name === 'su-return-reward') ? sessionStorage : localStorage
     if (value !== undefined) {
       store.setItem(name, value)
       return value
@@ -119,10 +121,7 @@ function saveReceipt(value) {
 }
 
 async function post(route, body) {
-  const response = await fetch('/api/' + route, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, referrerPolicy: 'strict-origin',
-    body: JSON.stringify({ visitor, ...body }), signal: AbortSignal.timeout(50000)
-  })
+  const response = await navigation.post(route, { visitor, ...body }, 50000)
   const data = response.status === 429
     ? { error: 'Too many tries. Give it a minute and try again.' }
     : await response.json()
@@ -130,6 +129,7 @@ async function post(route, body) {
     const error = new Error(data.error || 'Please try again.')
     error.status = response.status
     error.receipt = data.receipt
+    error.reward = data.reward
     throw error
   }
   return data
@@ -154,7 +154,7 @@ function offerRecovery() {
   open.textContent = 'Recover my swap'
   open.style.textDecoration = 'underline'
   open.addEventListener('click', () => {
-    if (!busy) sendSwap({ requestId: id, url: null })
+    if (!busy) sendSwap({ requestId: id, url: null }, navigation.reserve())
   })
   statusLine.replaceChildren('Missed your swap? ', open)
 }
@@ -167,23 +167,40 @@ function restorePending(error) {
   return true
 }
 
-function openSite(id, data) {
+async function openSite(id, data, tab) {
   const destination = new URL(data.url)
   if (destination.protocol !== 'https:' || destination.username || destination.password ||
-      destination.origin === window.location.origin) throw new Error('We couldn’t open that website.')
-  // Keep the receipt recoverable until the visitor explicitly chooses the link.
-  // Moderation is advisory: only this inert warning opens automatically.
+      destination.origin === window.location.origin || destination.origin === 'https://strangerlinks.online') throw new Error('We couldn’t open that website.')
+  // Commit the receipt before handing off to the browser. Keep recovery if handoff fails.
   storage('su-pending', id)
   pending = null
   input.value = ''
   setBusy(false)
   saveReceipt({ id, host: destination.hostname, time: data.time ?? Date.now() })
+  let durable = false
+  try { durable = JSON.parse(localStorage.getItem('su-last'))?.id === id }
+  catch { /* Same-tab navigation requires durable storage. */ }
+  if (data.reward) storage('su-return-reward', JSON.stringify({ id, reward: data.reward }))
+  let opened = false
+  try { opened = await navigation.open(destination, tab, durable) }
+  catch { /* An unavailable native browser should still offer the explicit fallback. */ }
+  if (opened) {
+    clearPending(id)
+    if (navigation.native || tab) {
+      if (data.reward) window.firstFind?.show(data.reward)
+      storage('su-return-reward', '')
+    }
+    return true
+  }
   handoffHost.textContent = destination.hostname
   handoffOpen.href = destination.href
   handoffId = id
-  handoffView.hidden = data.frameBlocked || !companion?.canView
+  handoffView.hidden = true
   handoff.showModal()
   syncCompanion()
+  storage('su-return-reward', '')
+  if (data.reward) window.firstFind?.show(data.reward, handoff)
+  return false
 }
 
 handoffOpen.addEventListener('click', acceptHandoff)
@@ -215,6 +232,7 @@ handoff.addEventListener('close', () => {
   handoffId = null
   handoffOpen.removeAttribute('href')
   handoffHost.textContent = ''
+  window.firstFind?.returnHome()
   syncCompanion()
 })
 
@@ -232,19 +250,22 @@ form.addEventListener('submit', async event => {
     if (twclid && /^[a-zA-Z0-9_-]{1,512}$/.test(twclid)) pending.twclid = twclid
   }
   storage('su-pending', pending.requestId)
-  await sendSwap(pending)
+  await sendSwap(pending, navigation.reserve())
 })
 
-async function sendSwap(request) {
+async function sendSwap(request, tab) {
+  if (request.url !== null) window.firstFind?.clear()
   setBusy(true, true)
   message(request.url === null ? 'Looking for your swap…' : 'Checking your website…')
   try {
     const data = await post('swap', request)
-    openSite(request.requestId, data)
+    await openSite(request.requestId, data, tab)
   } catch (error) {
+    tab?.close()
     setBusy(false)
     if (restorePending(error)) return
     showError(error)
+    if (error.reward) window.firstFind?.show(error.reward)
     if (!error.status) offerRecovery()
     else if (request.url !== null || error.status === 404) clearPending(request.requestId)
     if (request.url !== null) {
@@ -262,21 +283,23 @@ another.addEventListener('click', () => {
 
 elsewhere.addEventListener('click', () => takeElsewhere(last?.id))
 
-async function takeElsewhere(parentId) {
+async function takeElsewhere(parentId, owner) {
   if (busy || next.hidden || !last?.vote) return
   const saved = readReceipt()
   if (last.id !== parentId || saved?.id !== parentId || !saved.vote) return showReceipt()
   // The voted receipt is also the retry key. Never submit a new swap for a pick.
-  companion?.pinControls?.()
+  const tab = navigation.reserve(owner)
   setBusy(true)
   message('Checking another stranger’s pick…')
   try {
     const data = await post('elsewhere', { requestId: parentId })
     if (readReceipt()?.id !== parentId) {
+      tab?.close()
       setBusy(false)
       return showReceipt()
     }
     if (data.empty) {
+      tab?.close()
       setBusy(false)
       next.hidden = true
       form.hidden = false
@@ -286,8 +309,9 @@ async function takeElsewhere(parentId) {
     if (typeof data.id !== 'string' || !data.id || !Number.isFinite(data.time)) {
       throw new Error('We couldn’t open that website.')
     }
-    openSite(data.id, data)
+    await openSite(data.id, data, tab)
   } catch (error) {
+    tab?.close()
     setBusy(false)
     if (readReceipt()?.id !== parentId) return showReceipt()
     if (restorePending(error)) return
@@ -332,6 +356,13 @@ input.addEventListener('input', () => message(last ? '' : initialMessage))
 window.addEventListener('pageshow', () => {
   setBusy(false)
   showReceipt()
+  try {
+    const item = JSON.parse(storage('su-return-reward') || 'null')
+    if (item && item.id === last?.id) {
+      storage('su-return-reward', '')
+      window.firstFind?.show(item.reward)
+    }
+  } catch { /* Ignore invalid visitor storage. */ }
 })
 window.addEventListener('storage', event => {
   if (event.key === 'su-last') showReceipt()
@@ -343,11 +374,7 @@ async function checkFollowUp() {
   if (optionsRequested) return
   optionsRequested = true
   try {
-    const response = await fetch('/api/tickets', {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'options' }), signal: AbortSignal.timeout(4000)
-    })
+    const response = await navigation.post('tickets', { action: 'options' }, 4000)
     if (!response.ok) throw new Error()
     if ((await response.json()).discord !== true) return
     for (const option of document.querySelectorAll('.follow-up')) {
@@ -518,12 +545,7 @@ problemForm.addEventListener('submit', async event => {
     if (draft?.message !== description || draft.category !== category || draft.followUp !== followUp) {
       draft = { action: 'create', requestId: crypto.randomUUID(), message: description, category, followUp }
     }
-    const response = await fetch('/api/tickets', {
-      method: 'POST', credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...draft, 'bot-field': fields['bot-field'].value }),
-      signal: AbortSignal.timeout(15000)
-    })
+    const response = await navigation.post('tickets', { ...draft, 'bot-field': fields['bot-field'].value }, 15000)
     if (!response.ok) throw new Error()
     const result = await response.json()
     if (!result.reported) throw new Error()

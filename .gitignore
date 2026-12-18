@@ -3,3 +3,7 @@ node_modules/
 .env
 .env.*
 .DS_Store
+
+# Capacitor build output and local tooling
+mobile/www/
+mobile/node_modules/
