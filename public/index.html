@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="desktop platinum">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -28,6 +28,8 @@
   <meta name="twitter:image:alt" content="Two smiling strangers, one orange and one blue, pass a paper airplane above the StrangerLinks wordmark.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23ff541c'/%3E%3Cpath d='M6 11h20l-5-5M26 21H6l5 5' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <script src="/appearance.js" defer></script>
   <script src="/companion.js" defer></script>
   <script src="/app.js" defer></script>
 <!-- X conversion tracking base code -->
@@ -42,16 +44,222 @@ twq('config','rltx9');
 <!-- End X conversion tracking base code -->
 </head>
 <body>
-  <header>
-    <button type="button" id="problem" aria-haspopup="dialog" aria-controls="problem-dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z M12 8v3m0 3v.1"/></svg>
-      I think I found a problem
-    </button>
-    <button type="button" id="help" aria-haspopup="dialog" aria-controls="help-dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.4 9a2.7 2.7 0 1 1 4.1 2.3c-1 .6-1.5 1-1.5 2M12 16.5v.1"/></svg>
-      How it works
-    </button>
-  </header>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" class="desktop-icons"><defs>
+  <linearGradient id="mac-silver" x2=".25" y2="1"><stop stop-color="white"/><stop offset=".54" stop-color="#e4e4eb"/><stop offset="1" stop-color="#a6a7b3"/></linearGradient>
+  <linearGradient id="mac-beige" x2="0" y2="1"><stop stop-color="#fffec8"/><stop offset=".6" stop-color="#ffe47e"/><stop offset="1" stop-color="#d59739"/></linearGradient>
+  <linearGradient id="mac-peri" x2="0" y2="1"><stop stop-color="#dce9ff"/><stop offset=".34" stop-color="#afc6fc"/><stop offset="1" stop-color="#6d83c3"/></linearGradient>
+  <linearGradient id="mac-rainbow" x2="0" y2="1">
+    <stop stop-color="#58b845"/><stop offset=".22" stop-color="#58b845"/><stop offset=".22" stop-color="#ffc727"/><stop offset=".38" stop-color="#ffc727"/><stop offset=".38" stop-color="#ff8920"/><stop offset=".52" stop-color="#ff8920"/><stop offset=".52" stop-color="#f04b42"/><stop offset=".66" stop-color="#f04b42"/><stop offset=".66" stop-color="#b24aa4"/><stop offset=".82" stop-color="#b24aa4"/><stop offset=".82" stop-color="#2696ea"/>
+  </linearGradient>
+  <symbol id="mac-plane" viewBox="0 0 32 32">
+    <path d="M1 8L31 4L13 28L10 20L4 24L6 14Z" stroke-linejoin="round" fill="url(#mac-rainbow)" stroke="#191924" stroke-width="1.65"/>
+    <path d="M6 14L29 5L10 20L4 24Z" fill="#242037" opacity=".45" stroke="none"/>
+    <path d="M6 14L29 5L10 20" stroke="#17151e" fill="none" stroke-width="1.35"/>
+  </symbol>
+  <symbol id="mac-hd" viewBox="0 0 32 32">
+   <g stroke="#10101b" stroke-width="1" stroke-linejoin="round" shape-rendering="crispEdges">
+    <path d="M1 17L6 5H26L31 17V26H1Z" fill="url(#mac-silver)"/>
+    <path d="M1 18H31V26H1Z" fill="#c3c3c7"/>
+    <path d="M2 24V19H30M3 16L7 6H25" stroke="white" fill="none"/>
+    <path d="M30 18V25H2M26 7L30 17" stroke="#797a8e" fill="none"/>
+    <path d="M4 22H27" stroke="#494952"/>
+    <path d="M5 23H26" stroke="white"/>
+    <rect x="24" y="20" width="4" height="2" fill="#3cdf42"/>
+    <rect x="4" y="26" width="5" height="1" fill="#202023"/><rect x="23" y="26" width="5" height="1" fill="#202023"/>
+    <path d="M12 10H23M11 12H24M10 14H25" stroke="#90909a"/>
+    <path d="M12 11H23M11 13H24M10 15H25" stroke="#fafafa"/>
+   </g>
+  </symbol>
+  <symbol id="mac-book" viewBox="0 0 32 32">
+   <g stroke-linejoin="round" stroke-width="1" shape-rendering="crispEdges" stroke="#14141e">
+    <path d="M3 6L21 2L29 6V26L10 30L3 26Z" fill="#51649b"/>
+    <path d="M3 6L22 2L29 6L10 11Z" fill="#f5f5ed"/>
+    <path d="M5 6L23 3M8 8L26 5" stroke="#b3b0a4"/>
+    <path d="M10 10L29 6V26L10 30Z" fill="url(#mac-peri)"/>
+    <path d="M11 28V11L28 7" stroke="#f9faff" fill="none"/>
+    <path d="M5 10V24L8 26V11Z" fill="#adbdf8" stroke="none"/>
+    <path d="M16 16V14L18 12H22L24 13V16L20 20V21" fill="none" stroke="#1b2356" stroke-width="2.4"/>
+    <path d="M19 24H21" stroke="#1b2356" stroke-width="2.5"/>
+   </g>
+  </symbol>
+  <symbol id="mac-letter" viewBox="0 0 32 32">
+   <g stroke="#201817" stroke-linejoin="round" stroke-width="1" shape-rendering="crispEdges">
+    <path d="M2 12L16 2L30 12V29H2Z" fill="#c48d42"/>
+    <path d="M6 17V3H26V19L16 24Z" fill="#fff"/>
+    <path d="M9 7H18M9 10H23M9 13H21M9 16H17" stroke="#7b86b0"/>
+    <path d="M2 12L16 22L30 12V29H2Z" fill="url(#mac-beige)"/>
+    <path d="M2 29L14 19L18 19L30 29Z" fill="url(#mac-beige)"/>
+    <path d="M4 27L14 20H18L28 27M3 14V26" fill="none" stroke="#fffdcd"/>
+   </g>
+  </symbol>
+  <symbol id="mac-trash" viewBox="0 0 32 32">
+   <g stroke="#141522" fill="url(#mac-silver)" stroke-width="1" shape-rendering="crispEdges">
+    <path d="M5 8L7 29Q17 32 25 29L27 8Z"/>
+    <path d="M9 10L10 28M13 10L14 29M18 10L18 29M23 10L22 28" stroke="#737684"/>
+    <path d="M8 10L9 28M12 10L13 29M17 10L17 29M22 10L21 28" stroke="#fff"/>
+    <path d="M4 6Q16 2 28 6V9Q15 12 4 9Z"/>
+    <path d="M7 6Q14 4 25 6" stroke="#fff"/>
+    <path d="M12 5V2H20V5H18V4H14V5Z"/>
+    <path d="M26 12H29V17H26M6 12H3V17H6" fill="none"/>
+   </g>
+  </symbol>
+  <symbol id="mac-web" viewBox="0 0 24 24">
+   <g stroke="#161431" stroke-width="1.2">
+    <circle cx="12" cy="12" r="10" fill="url(#mac-peri)"/>
+    <ellipse cx="12" cy="12" rx="4.7" ry="10" fill="none"/>
+    <path d="M2 12H22M4 6Q12 10 20 6M4 18Q12 14 20 18" fill="none"/>
+   </g>
+  </symbol>
+  <symbol id="mac-face" viewBox="0 0 24 24">
+   <g shape-rendering="crispEdges" stroke-width="1">
+    <rect x="2" y="2" width="20" height="20" rx="2" fill="url(#mac-peri)" stroke="#15151f"/>
+    <path d="M13 3H21V21H13L12 14H9Z" fill="#f3f5ff" stroke="none"/>
+    <path d="M13 2L9 14H12L13 22M6 7V10M17 7V10M5 14Q11 21 19 14" fill="none" stroke="#13131c"/>
+   </g>
+  </symbol>
+  <symbol id="mac-crt" viewBox="0 0 24 24">
+   <g shape-rendering="crispEdges" stroke-width="1" stroke="#111">
+    <path d="M8 16L6 21H18L16 16Z" fill="#b4b4b4"/>
+    <rect x="1" y="2" width="22" height="16" rx="2" fill="url(#mac-silver)"/>
+    <rect x="4" y="4" width="16" height="11" rx="1" fill="#387ddf"/>
+    <path d="M5 12L11 9L19 11V14H5Z" stroke="none" fill="#84d145"/>
+   </g>
+  </symbol>
+  <symbol id="mac-swatch" viewBox="0 0 24 24">
+   <g stroke="#111" stroke-width="1" shape-rendering="crispEdges">
+    <path d="M2 7L16 2L22 15L8 21Z" fill="#5b97df"/>
+    <path d="M4 3L20 5L18 20L2 18Z" fill="url(#mac-rainbow)"/>
+   </g>
+  </symbol>
+</defs></svg>
+<svg class="mac-only" id="mac-leaf" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+   <linearGradient id="dusk" x1="0" x2="1" y1="0" y2=".78">
+    <stop stop-color="#102963"/><stop offset=".34" stop-color="#385597"/><stop offset=".59" stop-color="#567ac2"/><stop offset=".82" stop-color="#223879"/><stop offset="1" stop-color="#151c58"/>
+   </linearGradient>
+   <radialGradient id="pool" cx=".18" cy=".92" r=".87">
+     <stop stop-color="#68c2e7"/><stop offset=".38" stop-color="#469cd9" stop-opacity=".85"/><stop offset=".75" stop-color="#335db5" stop-opacity=".2"/><stop offset="1" stop-color="#222878" stop-opacity="0"/>
+   </radialGradient>
+   <linearGradient id="frost" x1=".05" y1=".7" x2=".88" y2=".18">
+      <stop stop-color="#c7faff" stop-opacity=".2"/><stop offset=".44" stop-color="#4e8eef" stop-opacity=".11"/><stop offset=".9" stop-color="#decaff" stop-opacity=".32"/><stop offset="1" stop-color="#ebfaff" stop-opacity=".18"/>
+   </linearGradient>
+   <linearGradient id="deep" x1=".04" y1=".84" x2=".75" y2=".14">
+     <stop stop-color="#174583" stop-opacity=".64"/><stop offset=".25" stop-color="#4155b0" stop-opacity=".26"/><stop offset=".78" stop-color="#15266a" stop-opacity=".72"/><stop offset="1" stop-color="#324c9b" stop-opacity=".41"/>
+   </linearGradient>
+   <radialGradient id="shimmer" cx=".85" cy="0" r=".5">
+     <stop stop-color="#adcaff" stop-opacity=".92"/><stop offset=".51" stop-color="#9ba7fa" stop-opacity=".28"/><stop offset="1" stop-color="#858ed8" stop-opacity="0"/>
+   </radialGradient>
+   <pattern id="silk" width="4" height="4" patternUnits="userSpaceOnUse">
+    <path d="M0 1H4M0 3H4" stroke="#091841" stroke-opacity=".075" stroke-width="1"/>
+    <path d="M1 0V4M3 0V4" stroke="#ebfdff" stroke-opacity=".026" stroke-width="1"/>
+   </pattern>
+   <filter id="light"><feGaussianBlur stdDeviation="19"/></filter>
+ </defs>
+ <path fill="url(#dusk)" d="M0 0h1440v900H0z"/>
+ <path fill="url(#pool)" d="M0 0h1440v900H0z"/>
+ <path fill="url(#shimmer)" d="M0 0h1440v900H0z"/>
+ <path fill="url(#deep)" d="M-100 1030C172 0 1050 805 1560 -210V1040Z"/>
+ <path d="M-90 904C304 224 1147 814 1535 -219" stroke="#68d4ee" opacity=".36" stroke-width="80" filter="url(#light)"/>
+ <path d="M-100 1070C142 98 1100 892 1575 -179C1220 935 194 300 -100 1100" fill="url(#frost)" stroke="#badfff" stroke-width="1.6" stroke-opacity=".28"/>
+ <path fill="url(#frost)" d="M-170 952C-60 205 610 326 801 -100H512C380 288 -120 153 -170 952"/>
+ <path fill="url(#deep)" opacity=".68" d="M-95 916C-58 170 628 232 762 -130C555 277 -82 337 -95 916"/>
+ <path d="M-85 809C-28 189 461 298 685 -86" stroke="#a3e8ff" opacity=".42" filter="url(#light)" stroke-width="53"/>
+ <path fill="url(#frost)" d="M-50 964C223 233 844 591 1238 -160C808 402 127 298 -50 964"/>
+ <path d="M-145 1194C312 129 1402 1011 1604 74L1700 1090Z" fill="url(#deep)"/>
+ <path d="M74 995C398 478 1175 927 1533 173C1143 899 417 429 74 995" fill="url(#frost)"/>
+ <path d="M80 919C437 377 1184 932 1572 104" stroke="#93bafa" opacity=".24" stroke-width="42" filter="url(#light)"/>
+ <path fill="url(#silk)" d="M0 0h1440v900H0z"/>
+</svg>
+<nav id="macbar" class="mac-only" aria-label="Desktop menu">
+ <details><summary aria-label="StrangerLinks menu"><svg class="macglyph"><use href="#mac-plane"/></svg></summary>
+  <div><button id="macAbout">About StrangerLinks…</button><hr><button data-launch="launch">Show StrangerLinks</button><button data-launch="help">How it works…</button></div>
+ </details>
+ <details><summary>File</summary>
+  <div><button data-launch="launch">Open StrangerLinks</button><button id="showAddress">Go to current swap</button><hr><button data-launch="exit">Close window</button></div>
+ </details>
+ <details><summary>View</summary>
+  <div><button data-appearance="platinum">Mac OS 9 Platinum</button><button data-appearance="xp">Windows XP</button><button data-appearance="original">Original</button></div>
+ </details>
+ <details class="wideMac"><summary>Special</summary>
+  <div><button data-launch="launch">Bring to front</button><button data-launch="min">Roll up or unroll</button><button data-launch="max">Zoom window</button><hr><button data-launch="macTrash">Empty Trash…</button></div>
+ </details>
+ <details><summary>Help</summary>
+  <div><button data-launch="help">How it works…</button><button data-launch="problem">Send feedback…</button></div>
+ </details>
+ <time id="platinumClock"></time>
+ <details id="macApp"><summary aria-label="Applications"><svg class="macglyph"><use href="#mac-face"/></svg><span>StrangerLinks</span></summary>
+  <div><button data-launch="launch">StrangerLinks</button><button data-launch="exit">Hide window</button></div>
+ </details>
+</nav>
+<button class="mac-only macFile" id="macTrash" title="Clear the address field"><svg class="macglyph"><use href="#mac-trash"/></svg><span>Trash</span></button>
+<nav id="strip" class="mac-only" aria-label="Appearance control strip">
+ <div id="stripGrip" aria-hidden="true"></div>
+ <button title="Mac OS 9 Platinum" aria-label="Mac OS 9 Platinum" data-appearance="platinum"><svg class="macglyph"><use href="#mac-face"/></svg></button>
+ <button title="Windows XP" aria-label="Windows XP" data-appearance="xp"><svg class="macglyph"><use href="#mac-crt"/></svg></button>
+ <button title="Original StrangerLinks" aria-label="Original StrangerLinks" data-appearance="original"><svg class="macglyph"><use href="#mac-swatch"/></svg></button>
+ <button title="Open StrangerLinks" aria-label="Bring StrangerLinks to front" data-launch="launch"><svg class="macglyph"><use href="#mac-plane"/></svg></button>
+ <button title="Show or hide control strip" aria-label="Toggle control strip" aria-expanded="true" id="strip-tab"></button>
+</nav>
+<dialog id="macInfo" aria-labelledby="about-mac-title">
+ <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+ <h2 id="about-mac-title">About StrangerLinks</h2>
+ <p>Leave a website for the next stranger. Discover one a stranger left for you.</p>
+ <p>Support the project · Coming soon</p>
+ <p>Choose an appearance from the View menu, or use the icons on the control strip. Double-click the title bar to roll the window up or down.</p>
+</dialog>
+<dialog id="macConfirm" aria-labelledby="trash-title">
+ <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+ <h2 id="trash-title">Empty Trash</h2>
+ <p id="clear-prompt">Clear the address you typed? Your swaps and votes will stay the same.</p>
+ <form method="dialog"><button class="action" type="submit">Cancel</button><button class="action" type="button" id="clear-address">Clear address</button></form>
+</dialog>
+<canvas id="hills" class="xp-only" aria-hidden="true"></canvas>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="desktop-icons" viewBox="0 0 48 48">
+<defs>
+ <radialGradient id="aqua" cx=".32" cy=".22" r=".8"><stop stop-color="#bffaff"/><stop offset=".36" stop-color="#39b6fa"/><stop offset=".73" stop-color="#0964d6"/><stop offset=".93" stop-color="#002785"/><stop offset="1" stop-color="#589cfe"/></radialGradient>
+ <linearGradient id="green" x2=".2" y2="1"><stop stop-color="#edff91"/><stop offset=".32" stop-color="#acdd42"/><stop offset=".85" stop-color="#38a231"/><stop offset="1" stop-color="#275722"/></linearGradient>
+ <linearGradient id="foil" x2=".34" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="#fffee7"/><stop offset=".82" stop-color="#a1b9dd"/><stop offset="1" stop-color="#7791c8"/></linearGradient>
+ <linearGradient id="mail" x2=".3" y2="1"><stop stop-color="#fffcd2"/><stop offset=".46" stop-color="#ffdd62"/><stop offset=".65" stop-color="#faab27"/><stop offset="1" stop-color="#d17d07"/></linearGradient>
+ <symbol id="earth" viewBox="0 0 48 48">
+  <circle cx="23" cy="23" r="20" fill="url(#aqua)" stroke="#123677" stroke-width="1"/>
+  <path d="M5 16L9 10 16 5 23 4 19 9 22 11 15 15 15 20 11 18 11 22 17 25 20 23 28 29 23 34 18 40 15 32 16 27 10 23 6 21ZM27 5L35 8 40 14 36 18 34 15 31 17 32 20 37 20 40 24 35 31 33 37 30 33 29 27 25 27 23 22 26 18 29 17 26 15 30 11Z" fill="url(#green)" stroke="#388367" stroke-width=".6"/>
+  <ellipse cx="17" cy="12" rx="10" ry="5" fill="white" opacity=".32" transform="rotate(-24 17 12)"/>
+  <path d="M10 31L46 19 32 43 25 35 18 41 19 34Z" fill="url(#foil)" stroke="#18315e" stroke-width="1.5"/>
+  <path d="M18 40L19 34 44 20 24 34Z" fill="#5778aa" stroke="none"/>
+ </symbol>
+ <symbol id="ask" viewBox="0 0 48 48">
+  <circle cx="24" cy="24" r="21" fill="url(#foil)" stroke="#264479" stroke-width="1"/>
+  <circle cx="24" cy="24" r="18" fill="url(#aqua)" stroke="#295194" stroke-width="1"/>
+  <path d="M17 18C17 10 31 9 31 17Q31 21 26 24Q23 25 23 28" stroke="white" stroke-width="5" fill="none"/>
+  <circle cx="23" cy="35" r="2.8" fill="white" stroke="none"/>
+ </symbol>
+ <symbol id="letter" viewBox="0 0 48 48">
+  <g transform="rotate(-10 24 24)" stroke="#89440d" stroke-width="1.2">
+    <rect x="4" y="10" width="40" height="30" rx="2" fill="url(#mail)"/>
+    <path d="M5 39L24 22 43 39Z" fill="url(#mail)"/>
+    <path d="M5 11L22 28Q24 30 26 28L43 11Z" fill="url(#mail)"/>
+    <path d="M7 12L24 27 41 12" stroke="#fff6bb" fill="none"/>
+  </g>
+ </symbol>
+ <symbol id="plane" viewBox="0 0 48 48">
+  <path d="M2 23L46 5 33 42 21 31 12 40 14 28Z" fill="url(#foil)" stroke="#113b59" stroke-width="1.4"/>
+  <path d="M12 40L14 28 45 6 21 31Z" fill="#4679ac" stroke="none"/>
+  <path d="M15 29L45 6 24 34" fill="white" stroke="none"/>
+ </symbol>
+</defs></svg>
+<header>
+ <button class="xp-only shortcut" id="launch"><svg><use href="#earth"/></svg><svg aria-hidden="true" class="macglyph mac-only"><use href="#mac-hd"/></svg><span>StrangerLinks</span></button>
+ <button type="button" id="help" aria-haspopup="dialog" aria-controls="help-dialog"><svg class="classic-only" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.4 9a2.7 2.7 0 1 1 4.1 2.3c-1 .6-1.5 1-1.5 2M12 16.5v.1"/></svg><svg class="xp-only" aria-hidden="true"><use href="#ask"/></svg><svg aria-hidden="true" class="macglyph mac-only"><use href="#mac-book"/></svg><span>How it works</span></button>
+ <button type="button" id="problem" aria-label="I think I found a problem" aria-haspopup="dialog" aria-controls="problem-dialog"><svg class="classic-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z M12 8v3m0 3v.1"/></svg><svg class="xp-only" aria-hidden="true"><use href="#letter"/></svg><svg aria-hidden="true" class="macglyph mac-only"><use href="#mac-letter"/></svg><span class="xp-only" aria-hidden="true"></span><span class="classic-only">I think I found a problem</span></button>
+</header>
+<section id="shell" aria-label="StrangerLinks">
+ <div class="xp-only caption" id="caption">
+  <svg><use href="#earth"/></svg><b><svg aria-hidden="true" class="macglyph mac-only"><use href="#mac-plane"/></svg>StrangerLinks</b>
+  <button id="min" title="Minimize" aria-label="Minimize"><i></i></button>
+  <button id="max" title="Maximize" aria-label="Maximize"><i></i></button>
+  <button id="exit" title="Close" aria-label="Close window"><i></i></button>
+ </div>
+ <div id="contents">
   <main>
     <h1><img src="/strangerlinks.webp" alt="StrangerLinks" width="1983" height="793" fetchpriority="high"></h1>
     <p class="intro">Leave a website for the next stranger.<br>Discover one a stranger left for you.</p>
@@ -62,6 +270,7 @@ twq('config','rltx9');
     <form id="swap">
       <label for="url" class="sr-only">Website to leave for the next stranger</label>
       <svg class="link" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.8a4.6 4.6 0 0 0 6.6.2l3.9-3.9a4.7 4.7 0 0 0-6.6-6.6l-2.3 2.3M14 10.2a4.6 4.6 0 0 0-6.6-.2l-3.9 3.9a4.7 4.7 0 0 0 6.6 6.6l2.3-2.3"/></svg>
+      <svg class="xp-only" id="addressIcon" aria-hidden="true"><use href="#earth"/></svg><svg aria-hidden="true" class="macglyph mac-only mac-url"><use href="#mac-web"/></svg>
       <input id="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="2048" placeholder="Paste a URL" required aria-describedby="status">
       <button class="action" type="submit">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg>
@@ -101,6 +310,8 @@ twq('config','rltx9');
     </button>
     <noscript>Please enable JavaScript to swap websites.</noscript>
   </main>
+ </div>
+ <div id="options">
   <footer>
     <a href="https://x.com/strangerupon" target="_blank" rel="noopener noreferrer" aria-label="@strangerupon on X">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>
@@ -124,6 +335,22 @@ twq('config','rltx9');
       </a>
     </div>
   </footer>
+  <label id="look"><span>Appearance</span><select id="mode" aria-label="Appearance"><option value="platinum">Mac OS 9 Platinum</option><option value="xp">Windows XP</option><option value="original">Original</option></select></label>
+ </div>
+</section>
+<nav class="xp-only" id="taskbar" aria-label="Desktop">
+ <button id="start" aria-expanded="false" aria-controls="startList"><svg><use href="#plane"/></svg>start</button>
+ <button id="task"><svg><use href="#earth"/></svg>StrangerLinks</button>
+ <div id="tray"><svg><use href="#earth"/></svg><time id="clock"></time></div>
+</nav>
+<section id="startList" aria-label="Start" hidden>
+ <strong><svg><use href="#earth"/></svg>StrangerLinks</strong>
+ <button data-launch="launch">Open StrangerLinks</button>
+ <button data-launch="help">How it works</button>
+ <button data-launch="problem">Feedback</button>
+ <button data-appearance="platinum">Mac OS 9 Platinum</button>
+ <button id="changeMode">Use original appearance</button><small>Support the project · Coming soon</small>
+</section>
   <dialog id="handoff-dialog" aria-labelledby="handoff-title" aria-describedby="handoff-warning handoff-advice">
     <h2 id="handoff-title" tabindex="-1" autofocus>Before you visit</h2>
     <p id="handoff-warning"><strong id="handoff-host"></strong> was submitted by a stranger. Treat it as an untrusted website.</p>
@@ -175,7 +402,7 @@ twq('config','rltx9');
         <button type="button" data-clip="android" data-steps="Tap Add to Home Screen and follow the prompt. If needed, use Chrome’s menu, then Install and create shortcut, then Install. Launch from the icon. Vote in the top bar or return to the app to vote.">Use it on Android</button>
         <button type="button" data-clip="recover" data-steps="If you missed a swap or dismissed the warning, choose Recover my swap in the original tab. Check the address before opening the site.">Recover a missed swap</button>
         <button type="button" data-clip="report" data-steps="Close the site. Back on the voting screen, select Report this site, choose a reason and press Report and block link. You don’t need to vote or reopen the site.">Report an unsafe site</button>
-        <button type="button" data-clip="feedback" data-steps="Select I think I found a problem. Choose a topic, describe what happened without personal details or unsafe links, then choose Send report.">Send private feedback</button>
+        <button type="button" data-clip="feedback" data-steps="Select Feedback or “I think I found a problem”. Choose a topic, describe what happened without personal details or unsafe links, then choose Send report.">Send private feedback</button>
       </section>
       <article>
     <p>No account needed. Paste a public website you love. Once it passes review, check the address a stranger left and decide whether to visit. Your link joins the queue for someone else.</p>

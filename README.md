@@ -8,6 +8,8 @@ Leave a website for the next stranger. Discover one a stranger left for you.
 
 ## How it works
 
+Use **Appearance** to switch between Mac OS 9 Platinum (the default), Windows XP and Original. The choice stays in this browser. Closing the desktop window hides it. Select the StrangerLinks desktop icon to reopen it. The Mac Trash can clear an unsent address without affecting your votes or handoffs.
+
 No account is needed. Paste a public HTTPS link. Once it passes review, your link joins the queue and you see the hostname of the oldest eligible site another stranger left. **Treat each pick as untrusted.** Sites can change after review. No pick loads in your browser until you choose to open it. Choose **Stay on StrangerLinks** to dismiss the warning and **Recover my swap** in the original tab to see it again.
 
 On supported desktops, selecting the URL field pins the vote controls and returns focus to the field. **Pin Vote Controls?** is checked by default. Uncheck it to close the window and remember that choice in this browser. Open a pick in a new tab from either the warning or the pinned controls. The new tab gets no opener or referrer.
@@ -28,7 +30,7 @@ Each swap gives you one vote. A thumbs up adds one point to the hostname’s sco
 
 The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires.
 
-Use **I think I found a problem** to send the owner a private message about StrangerLinks. No account or swap is required. The form leaves out your visitor ID, ad attribution and swap details. Use **Report this site** after a swap to block that specific link. Choose a reason without reopening the site or sharing files.
+Use **Feedback** (or **I think I found a problem** in Original) to send the owner a private message about StrangerLinks. No account or swap is required. The form leaves out your visitor ID, ad attribution and swap details. Use **Report this site** after a swap to block that specific link. Choose a reason without reopening the site or sharing files.
 
 Both forms go to the owner’s private queue. No sign-in is required. When Discord follow-up is available, check **I’d like to hear back on Discord** if you want a reply. Copy your private ticket number before closing. After Discord verification, use **/claim** in **#ticket-claims** within seven days. Enter the number only in the command’s **number** field. Anyone with the number can claim it first. Claiming shares your Discord username and ID with the owner so they can send you a DM. The report stays out of Discord.
 
@@ -60,7 +62,7 @@ npm test
 
 The build checks JavaScript syntax. The tests run offline with PGlite, the actual SQL migrations and simulated network responses. They need no API keys.
 
-With Google Chrome installed, `npm run test:browser` runs the JavaScript rendering fixtures in a fresh sandboxed browser. The browser stays offline and both model responses are simulated.
+With Google Chrome installed, `npm run test:browser` checks the JavaScript rendering fixtures and the desktop and mobile appearance controls. The tests use local fixtures and simulated API responses.
 
 ## Run your own instance
 

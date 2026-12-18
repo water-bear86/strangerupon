@@ -199,18 +199,24 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
 
   function styleWindow(doc) {
     doc.documentElement.lang = 'en'
+    doc.documentElement.className = document.documentElement?.className || ''
+    const styles = ['/style.css', '/appearance.css']
     try {
       // A blank window may defer stylesheet requests while it is backgrounded.
       // Use only our own loaded rules, with a sheet owned by the new document.
-      const source = document.querySelector('link[href="/style.css"]').sheet
-      const sheet = new doc.defaultView.CSSStyleSheet()
-      sheet.replaceSync(Array.from(source.cssRules, rule => rule.cssText).join('\n'))
-      doc.adoptedStyleSheets = [sheet]
+      doc.adoptedStyleSheets = styles.map(path => {
+        const source = document.querySelector('link[href="' + path + '"]').sheet
+        const sheet = new doc.defaultView.CSSStyleSheet()
+        sheet.replaceSync(Array.from(source.cssRules, rule => rule.cssText).join('\n'))
+        return sheet
+      })
     } catch {
-      const link = doc.createElement('link')
-      link.rel = 'stylesheet'
-      link.href = new URL('/style.css', location.origin).href
-      doc.head.append(link)
+      for (const path of styles) {
+        const link = doc.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = new URL(path, location.origin).href
+        doc.head.append(link)
+      }
     }
   }
 
