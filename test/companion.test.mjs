@@ -148,6 +148,14 @@ test('returning to a voted page only restores on a click and never resubmits the
   const window = {
     location: { search: '', assign(url) { actions.push(url) } },
     addEventListener(event, fn) { this[event] = fn },
+    strangerNavigation: {
+      reserve() { return null },
+      open() { return false },
+      async post(route) {
+        actions.push('/api/' + route)
+        return Response.json({ id: 'next', url: 'https://art.example/', time: Date.now() })
+      }
+    },
     createCompanion: () => ({
       sync() {}, pinControls() { actions.push('pin') }
     })
@@ -169,7 +177,7 @@ test('returning to a voted page only restores on a click and never resubmits the
   await up.click()
   assert.deepEqual(actions, ['pin'])
   await querySelector('#elsewhere').click()
-  assert.deepEqual(actions, ['pin', 'pin', '/api/elsewhere', 'warning'])
+  assert.deepEqual(actions, ['pin', '/api/elsewhere', 'warning'])
   assert.equal(saved.id, 'next')
   const link = querySelector('#handoff-open')
   assert.equal(link.href, 'https://art.example/')
@@ -180,7 +188,7 @@ test('returning to a voted page only restores on a click and never resubmits the
   assert.equal(prevented, true)
   assert.equal(querySelector('#handoff-dialog').open, false)
   assert.equal(querySelector('#receipt').hidden, true)
-  assert.equal(actions.length, 4)
+  assert.equal(actions.length, 3)
 })
 
 test('pinned controls wait for an explicit isolated link or dismissal, including on the next pick', async () => {
@@ -295,9 +303,9 @@ test('the floating next button follows the saved vote and passes only the curren
   assert.deepEqual(ids, ['first', 'second'])
 })
 
-test('mobile has no popup and offers the viewer in a browser and installed app', async () => {
+test('mobile offers installation but does not create an iframe viewer', async () => {
   const iphone = harness({ desktop: false, userAgent: 'iPhone' })
-  assert.equal(iphone.service.canView, true)
+  assert.equal(iphone.service.canView, false)
   assert.equal(iphone.controls['#install'].hidden, false)
   await iphone.controls['#install'].click()
   assert.equal(iphone.controls['#install-dialog'].open, true)
@@ -309,63 +317,19 @@ test('mobile has no popup and offers the viewer in a browser and installed app',
   assert.equal(prompted, 1)
   assert.equal(android.controls['#install-dialog'].open, undefined)
   const installed = harness({ desktop: false, installed: true })
-  assert.equal(installed.service.canView, true)
+  assert.equal(installed.service.canView, false)
   assert.equal(harness({ desktop: false, installed: true, sandbox: false }).service.canView, false)
-  assert.equal(installed.controls['#viewer-content'].frame, undefined)
+  assert.equal(installed.controls['#viewer-content'], undefined)
   assert.equal(installed.controls['#install'], undefined)
 })
 
-test('mobile viewer isolates picks and uses only the current vote to unlock the next site', () => {
-  const actions = []
-  const { service, controls } = harness({
-    desktop: false, vote: (...args) => actions.push(args), explore: id => actions.push(id)
-  })
-  const receipt = { id: 'first', host: 'art.org' }
-  const url = new URL('https://art.org/work')
-  service.sync({ receipt, busy: false })
-  assert.equal(controls['#viewer-enabled'].checked, true)
-  assert.equal(service.showPick(new URL('http://art.org/work')), false)
-  assert.equal(service.showPick(new URL('https://another.org/work')), false)
-  assert.equal(service.showPick(url), true)
-  const frame = controls['#viewer-content'].frame
-  assert.equal(frame.src, url.href)
-  assert.equal(frame.sandbox, 'allow-scripts')
-  assert.equal(frame.referrerPolicy, 'no-referrer')
-  assert.equal(controls['#viewer-open'].href, url.href)
-  const go = controls['#viewer-next']
-  assert.equal(go.hidden, true)
-  go.click()
-  controls.up.value = '1'
-  controls.up.click()
-  service.sync({ receipt, busy: true })
-  controls.up.click()
-  service.sync({ receipt: { ...receipt, vote: 1 }, canExplore: true })
-  assert.equal(controls.up['aria-pressed'], 'true')
-  assert.equal(go.hidden, false)
-  go.click()
-  assert.deepEqual(actions, [[1, 'first', false], 'first'])
-  service.sync({ receipt: { ...receipt, vote: 1 }, canExplore: false, notice: 'Nothing left.' })
-  assert.equal(go.hidden, true)
-  assert.equal(controls['#viewer-status'].textContent, 'Nothing left.')
-  service.sync({ receipt: { id: 'other', host: 'other.org' } })
-  assert.equal(controls['#viewer'].open, false)
-  assert.equal(controls['#viewer-content'].frame, undefined)
-  assert.equal(controls['#viewer-open'].href, undefined)
-  controls.up.click()
-  assert.equal(actions.length, 2)
-})
-
-test('turning off the mobile viewer persists independently of desktop pinning', () => {
-  const values = new Map()
-  const store = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
-  const toggle = harness({ desktop: false, store }).controls['#viewer-enabled']
-  toggle.checked = false
-  toggle.change()
-  const { service } = harness({ desktop: false, store })
+test('installed mobile flow uses browser return without a viewer or pin controls', () => {
+  const { service, controls } = harness({ desktop: false, installed: true })
   service.sync({ receipt: { id: 'first', host: 'art.org' } })
-  assert.equal(service.showPick(new URL('https://art.org/')), false)
-  assert.equal(service.canView, false)
-  assert.equal(store.getItem('su-pin-votes'), undefined)
+  assert.equal(service.showPick, undefined)
+  assert.equal(controls['#pin-option'], undefined)
+  assert.equal(controls['#viewer-enabled'], undefined)
+  assert.match(controls['#return-tip'].textContent, /go back/i)
 })
 
 test('install manifest uses the homepage and correctly sized PNGs', async () => {

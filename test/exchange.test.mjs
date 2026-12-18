@@ -149,14 +149,14 @@ describe('Postgres exchange', () => {
   test('first find is won once by reviewed host, not by page, request, or visitor', async () => {
     const first = request('one', 'https://link-demo.net/start')
     const result = await swap(first, async url => url === first.url ? 'https://www.museum.org/maps' : url)
-    assert.deepEqual(result.reward, { host: 'www.museum.org' })
-    const recoveredReward = { host: 'www.museum.org', recovered: true }
+    assert.deepEqual(result.reward, { host: 'www.museum.org', number: 1 })
+    const recoveredReward = { host: 'www.museum.org', number: 1, recovered: true }
     assert.deepEqual((await swap(first, assert.fail)).reward, recoveredReward)
     assert.deepEqual((await swap({ ...first, url: null }, assert.fail)).reward, recoveredReward)
     const next = await swap(request('two', b))
     assert.equal(next.url, 'https://www.museum.org/maps')
     assert.equal(next.reward, undefined)
-    assert.equal((await swap(request('three', 'https://new-gallery.net/'))).reward.host, 'new-gallery.net')
+    assert.deepEqual((await swap(request('three', 'https://new-gallery.net/'))).reward, { host: 'new-gallery.net', number: 2 })
     await sql`DELETE FROM receipts`
     assert.equal((await swap(request('four', c))).reward, undefined)
   })
@@ -711,7 +711,7 @@ describe('Postgres exchange', () => {
     await sql`INSERT INTO quarantine (url) VALUES
       (${a}), ('https://www.firstsounds.org/'), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/'), (${seed})
       ON CONFLICT DO NOTHING`
-    await assert.rejects(swap(next), { status: 409, code: 'advanced', reward: { host: 'recovery-gallery.net' } })
+    await assert.rejects(swap(next), { status: 409, code: 'advanced', reward: { host: 'recovery-gallery.net', number: 2 } })
     await assert.rejects(swap(next), error => error.code === 'duplicate' && !error.reward)
     assert.deepEqual(await sql`SELECT * FROM receipts WHERE visitor = ${next.visitor}`, [])
   })

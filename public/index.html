@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/appearance.css">
   <script src="/appearance.js" defer></script>
+  <script src="/navigation.js" defer></script>
   <script src="/companion.js" defer></script>
   <link rel="stylesheet" href="/first-find.css">
   <script src="/first-find.js" defer></script>
@@ -276,7 +277,7 @@ twq('config','rltx9');
       <input id="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="2048" placeholder="Paste a URL" required aria-describedby="status">
       <button class="action" type="submit">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg>
-        <span>Swap</span>
+        <span>Swap &amp; open</span>
       </button>
     </form>
     <section id="receipt" aria-labelledby="question" hidden>
@@ -366,12 +367,12 @@ twq('config','rltx9');
  <button id="changeMode">Use original appearance</button><small>Support the project · Coming soon</small>
 </section>
   <dialog id="handoff-dialog" aria-labelledby="handoff-title" aria-describedby="handoff-warning handoff-advice">
-    <h2 id="handoff-title" tabindex="-1" autofocus>Before you visit</h2>
+    <h2 id="handoff-title" tabindex="-1" autofocus>Open your pick</h2>
     <p id="handoff-warning"><strong id="handoff-host"></strong> was submitted by a stranger. Treat it as an untrusted website.</p>
     <p id="handoff-advice">Automated checks can miss dangerous behavior, and the site can change after it is checked. Continue only if you trust the destination. Your browser’s safety warnings still apply.</p>
     <button type="button" id="handoff-view" class="action" hidden>Open with vote controls</button>
-    <a id="handoff-open" class="action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open website in a new tab</a>
-    <button type="button" id="handoff-close">Stay on StrangerLinks</button>
+    <a id="handoff-open" class="action" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open site ↗</a>
+    <button type="button" id="handoff-close" class="close" aria-label="Close">×</button>
     <div id="first-find-slot"></div>
   </dialog>
   <dialog id="viewer" aria-label="StrangerLinks site viewer">
@@ -409,7 +410,7 @@ twq('config','rltx9');
     <div class="guide">
       <section id="how-to" aria-labelledby="guide-title">
         <h3 id="guide-title">How-to videos</h3>
-        <button type="button" data-clip="swap" data-steps="Paste a public link and choose Swap. Check the address and decide whether to open your pick. On desktop, close the new tab to vote.">Swap a link</button>
+        <button type="button" data-clip="swap" data-steps="Paste a public link and choose Swap &amp; open. Return here to vote on the pick.">Swap a link</button>
         <button type="button" data-clip="vote" data-steps="Choose a thumb to vote. The number is the site’s net score. Switch thumbs to change your vote, or choose Swap another link to share a new site.">Vote and change your vote</button>
         <button type="button" data-clip="pin" data-steps="Select the URL field to pin the floating controls on supported desktops. Paste a link, swap and vote while you browse. Press Return to go back or uncheck Pin Vote Controls? to turn off pinning.">Pin the vote controls</button>
         <button type="button" data-clip="explore" data-steps="Vote in the floating window, then choose Take me somewhere else. Check the address and choose Open site to visit in a new tab. Vote again to keep going without returning to StrangerLinks or pasting another link.">Explore from the popup</button>

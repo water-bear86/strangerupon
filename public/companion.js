@@ -1,7 +1,7 @@
 // Keep visitor and voting data on StrangerLinks. Never pass it to a destination.
-window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
+window.createCompanion = function ({ vote, explore, notify, accept, stay, report }) {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches
-  const desktop = matchMedia('(hover: hover) and (pointer: fine)').matches && !navigator.standalone
+  const desktop = !window.strangerNavigation?.native && matchMedia('(hover: hover) and (pointer: fine)').matches && !navigator.standalone
   const pin = document.querySelector('#pin')
   const field = document.querySelector('#url')
   const pinKey = 'su-pin-votes'
@@ -13,16 +13,16 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
   let state = {}
   let viewer
 
-  if ('serviceWorker' in navigator) {
+  if (!window.strangerNavigation?.native && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // Private browsing may disable workers. Online swaps still work.
     })
   }
 
   if (desktop) {
-    tip.textContent = 'Check the address, then choose whether to open the site in a new tab. Close that tab to come back and vote.'
+    tip.textContent = 'Swap opens a site submitted by another person. Close its tab to return and vote.'
     if (pip?.requestWindow) {
-      tip.textContent = 'Select the URL field to pin the vote controls. Check the address and choose Open site to visit in a new tab. Vote or choose “Take me somewhere else” to pin the controls again. Press Return to come back. Uncheck “Pin Vote Controls?” to turn pinning off.'
+      tip.textContent = 'Select the URL field to pin the controls. Swap opens the pick in a new tab; vote or report from the floating controls.'
       try { pin.checked = localStorage.getItem(pinKey) !== 'off' }
       catch { pin.checked = true }
       document.querySelector('#pin-option').hidden = false
@@ -41,13 +41,10 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
       })
     }
   } else {
-    if (!standalone) offerInstall()
-    else tip.textContent = 'Close the site you visit or switch back to StrangerLinks to vote.'
-    const dialog = document.querySelector('#viewer')
-    if (dialog?.showModal && 'sandbox' in document.createElement('iframe')) {
-      viewer = mobileViewer(dialog)
-      tip.textContent = 'On mobile, choose “Open with vote controls” to vote in the top bar, then tap “Take me somewhere else”. Tap the flag to report a site or × to return. If a page doesn’t work, tap “Open site”. Turn off “Keep vote controls on screen” to use new tabs only.'
-    }
+    const native = window.strangerNavigation?.native
+    if (!native && !standalone) offerInstall()
+    tip.textContent = native ? 'Tap Done to return and vote or report.' : 'Go back to StrangerLinks to vote or report.'
+
   }
 
   if (desktop && location.hash === '#vote-controls') {
@@ -249,9 +246,13 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
     back.className = 'return'
     back.textContent = 'Return'
     back.addEventListener('click', returnHome)
-    controls.append(back)
+    const flag = doc.createElement('button')
+    flag.className = 'return'
+    flag.textContent = 'Report'
+    flag.addEventListener('click', () => { if (!state.busy && state.receipt) report() })
+    controls.append(flag, back)
     go.addEventListener('click', () => {
-      if (canExplore() && !state.busy) explore(state.receipt.id)
+      if (canExplore() && !state.busy) explore(state.receipt.id, win)
     })
     const offer = doc.createElement('div')
     offer.className = 'remote-offer'
@@ -268,7 +269,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
     decline.addEventListener('click', stay)
     offer.append(open, decline)
     root.append(host, controls, status, go, offer)
-    return { win, root, host, controls, status, go, offer, open }
+    return { win, root, host, controls, status, go, offer, open, flag }
   }
 
   async function openRemote() {
@@ -276,7 +277,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
     opening = true
     let win
     try {
-      win = await pip.requestWindow({ width: 322, height: 150 })
+      win = await pip.requestWindow({ width: 322, height: 180 })
       if (!pin.checked) return win.close()
       const doc = win.document
       styleWindow(doc)
@@ -347,6 +348,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay }) {
       button.disabled = busy || !current
       button.setAttribute('aria-pressed', String(current?.vote === Number(button.value)))
     }
+    remote.flag.disabled = busy || !current
     remote.go.hidden = !canExplore()
     remote.go.disabled = busy
     const hint = current ? 'Worth a visit? Cast your vote.' : 'Swap a link to start.'

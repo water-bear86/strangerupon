@@ -6,6 +6,7 @@ import { DomUtils, parseDocument } from 'htmlparser2'
 
 const page = parseDocument(await readFile(new URL('../public/index.html', import.meta.url), 'utf8'))
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8')
+const navigation = await readFile(new URL('../public/navigation.js', import.meta.url), 'utf8')
 const byId = (id, root = page) => DomUtils.getElementById(id, root)
 
 test('a private feedback form is available before a swap, separate from reporting a site', () => {
@@ -59,11 +60,11 @@ function feedback(fetch) {
   let id = 0
   querySelector('#ticket-dialog').showModal = () => { querySelector('#ticket-dialog').open = true }
   querySelector('#problem-dialog').close = () => {}
-  runInNewContext(app, {
+  runInNewContext(navigation + '\n;' + app, {
     document: { querySelector, querySelectorAll: () => [] },
     window: { location: { search: '?twclid=private-ad-id' }, addEventListener() {} },
     crypto: { randomUUID: () => id++ ? 'fresh-report-id' : 'private-visitor-id' },
-    fetch, AbortSignal, URLSearchParams
+    matchMedia: () => ({ matches: false }), fetch, AbortSignal, URLSearchParams
   })
   const submit = () => form.submit({ preventDefault() {} })
   return { submit, field, form, querySelector, status: querySelector('#problem-status'), button: form.querySelector('button') }
@@ -85,7 +86,7 @@ test('feedback uses a fresh ID independent of the visitor, with no duplicate sub
   assert.equal(url, '/api/tickets')
   assert.equal(request.method, 'POST')
   assert.equal(request.credentials, 'omit')
-  assert.equal(request.referrerPolicy, 'strict-origin')
+  assert.equal(request.referrerPolicy, 'no-referrer')
   assert.equal(request.headers['Content-Type'], 'application/json')
   assert.deepEqual(JSON.parse(request.body), {
     action: 'create', requestId: 'fresh-report-id', category: 'problem', followUp: false,

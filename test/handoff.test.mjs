@@ -23,12 +23,13 @@ test('the handoff identifies an untrusted destination before any navigation', ()
   assert.equal(link.attribs.referrerpolicy, 'no-referrer')
 })
 
-test('both handoff callers require the explicit isolated link', () => {
+test('the fallback only appears when direct navigation is unavailable', () => {
   const start = app.indexOf('function openSite')
   const end = app.indexOf("form.addEventListener('submit'", start)
   const openSite = app.slice(start, end)
   assert.notEqual(start, -1)
   assert.notEqual(end, -1)
+  assert.match(openSite, /await navigation\.open/ )
   assert.match(openSite, /handoffOpen\.href = destination\.href/)
   assert.match(openSite, /handoff\.showModal\(\)/)
   assert.match(openSite, /handoffOpen\.addEventListener\('click'/)
@@ -38,7 +39,7 @@ test('both handoff callers require the explicit isolated link', () => {
 
 test('a dismissed warning leaves the handoff recoverable', () => {
   assert.match(app, /storage\('su-pending', id\)/)
-  assert.match(app, /sendSwap\(\{ requestId: id, url: null \}\)/)
+  assert.match(app, /sendSwap\(\{ requestId: id, url: null \}, navigation\.reserve\(\)\)/)
   assert.match(app, /handoffClose\.addEventListener\('click', \(\) => handoff\.close\(\)\)/)
   assert.match(app, /handoffOpen\.addEventListener\('click',[\s\S]*clearPending\(handoffId\)/)
 })

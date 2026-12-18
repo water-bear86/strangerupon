@@ -8,7 +8,7 @@
   const save = document.querySelector('#first-find-save')
   const close = document.querySelector('#first-find-close')
   const note = document.querySelector('#first-find-note')
-  const caption = 'I left a new corner of the web on StrangerLinks.'
+  let caption = 'I left a new corner of the web on StrangerLinks.'
   const colors = ['#ff672f', '#ffd25a', '#80d2ff', '#c2adff', '#ff99c8']
   let file, animation, generation = 0
 
@@ -20,7 +20,7 @@
     }
   }
 
-  function paint(host) {
+  function paint(number) {
     const ctx = card.getContext('2d')
     if (!ctx) return false
     ctx.fillStyle = '#111329'
@@ -39,7 +39,7 @@
     ctx.fillRect(76, 124, 928, 99)
     ctx.fillStyle = '#fff5df'
     ctx.font = 'bold 38px monospace'
-    ctx.fillText('STRANGERLINKS / DISCOVERY', 118, 187)
+
     ctx.fillStyle = '#ff672f'
     ctx.beginPath()
     ctx.moveTo(413, 396)
@@ -64,12 +64,12 @@
     ctx.font = '900 126px system-ui, sans-serif'
     ctx.fillText('FIRST FIND', 540, 615, 824)
     ctx.font = '38px system-ui, sans-serif'
-    ctx.fillText('I left a new corner of the web.', 540, 693, 810)
+
     ctx.fillStyle = '#ffdf9b'
     ctx.fillRect(128, 732, 824, 95)
     ctx.fillStyle = '#111329'
     ctx.font = 'bold 48px monospace'
-    const label = host.length > 48 ? host.slice(0, 22) + '…' + host.slice(-23) : host
+    const label = 'Website number: ' + number
     ctx.fillText(label, 540, 795, 775)
     ctx.font = 'bold 33px monospace'
     ctx.fillText('strangerlinks.online', 540, 897)
@@ -129,9 +129,10 @@
   share.addEventListener('click', async () => {
     if (!file) return
     try {
-      await navigator.share({ files: [file], text: caption + ' https://strangerlinks.online/' })
+      if (window.strangerNavigation?.nativeShare) await window.strangerNavigation.shareFile(file, caption)
+      else await navigator.share({ files: [file], text: caption })
     } catch (error) {
-      if (error.name !== 'AbortError') say('Sharing didn’t open. Save the PNG to post it instead.')
+      if (error.name !== 'AbortError') say(window.strangerNavigation?.nativeShare ? 'Sharing didn’t open. Try again.' : 'Sharing didn’t open. Save the PNG to post it instead.')
     }
   })
   close.addEventListener('click', () => {
@@ -146,24 +147,28 @@
   window.firstFind = {
     show(reward, layer) {
       const host = reward?.host
+      const number = reward?.number
+      if (!Number.isSafeInteger(number) || number < 1) return
       if (typeof host !== 'string' || !/^[a-z0-9.-]{1,254}$/i.test(host)) return
       this.clear()
       const currentGeneration = generation
       ;(layer ? slot : home).append(panel)
       share.hidden = true
       save.disabled = true
+      save.hidden = !!window.strangerNavigation?.nativeShare
       say('')
       title.textContent = 'First find! You’re the first to add ' + host + '.'
-      card.setAttribute('aria-label', 'First Find card for ' + host + ' on StrangerLinks')
+      caption = 'FIRST FIND | Website number: ' + number + ' | strangerlinks.online'
+      card.setAttribute('aria-label', caption)
       panel.hidden = false
       if (reward.recovered !== true) celebrate(layer || document.body)
-      if (!paint(host)) return say('The share image couldn’t load on this browser.')
+      if (!paint(number)) return say('The share image couldn’t load on this browser.')
       card.toBlob(blob => {
         if (currentGeneration !== generation) return
         if (!blob) return say('The share image couldn’t load on this browser.')
         file = new File([blob], 'strangerlinks-first-find.png', { type: 'image/png' })
         save.disabled = false
-        try { share.hidden = !(navigator.share && navigator.canShare?.({ files: [file] })) }
+        try { share.hidden = !(window.strangerNavigation?.nativeShare || (navigator.share && navigator.canShare?.({ files: [file] }))) }
         catch { share.hidden = true }
       }, 'image/png')
     },

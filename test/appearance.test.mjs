@@ -11,7 +11,7 @@ const csp = (await readFile(new URL('../netlify.toml', import.meta.url), 'utf8')
 )[1]
 
 // All traffic stays in the fixture, including the X script and the framed destination.
-async function home(t, mobile, { reducedMotion = 'no-preference', reward = false } = {}) {
+async function home(t, mobile, { reducedMotion = 'no-preference', reward = false, direct = false } = {}) {
   const binary = process.env.STRANGERLINKS_TEST_CHROMIUM_PATH
   const browser = await chromium.launch(binary
     ? { executablePath: binary, chromiumSandbox: process.env.STRANGERLINKS_TEST_NO_SANDBOX !== '1' }
@@ -49,7 +49,7 @@ async function home(t, mobile, { reducedMotion = 'no-preference', reward = false
     switch (url.pathname) {
       case '/api/swap':
         return route.fulfill({ json: { url: 'https://maps.example/',
-          ...(reward && { reward: { host: 'gallery.example', ...(!data.url && { recovered: true }) } }) } })
+          ...(reward && { reward: { host: 'gallery.example', number: 42, ...(!data.url && { recovered: true }) } }) } })
       case '/api/vote':
         return route.fulfill({ json: { host: 'maps.example', vote: data.vote, score: data.vote } })
       case '/api/elsewhere':
@@ -60,6 +60,14 @@ async function home(t, mobile, { reducedMotion = 'no-preference', reward = false
         return route.fulfill({ json: { reported: true } })
       default:
         return route.abort()
+    }
+  })
+  if (!direct) await page.addInitScript(() => {
+    window.open = () => null
+    const original = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href === 'https://maps.example/' || this.href === 'https://art.example/') throw new Error('blocked')
+      return original.apply(this)
     }
   })
   await page.goto(site)
@@ -125,10 +133,10 @@ browserTest('mobile appearances keep the viewer, voting, help and private feedba
   await page.click('#problem-dialog .close')
   await page.fill('#url', 'https://gallery.example/')
   await page.click('#swap button')
-  await page.click('#handoff-view')
-  await page.click('#viewer [value="-1"]')
-  await page.waitForSelector('#viewer-next')
-  await page.click('#viewer .close')
+  assert.equal(await page.isVisible('#handoff-view'), false)
+  await page.click('#handoff-close')
+  await page.click('#receipt [value="-1"]')
+  await page.waitForSelector('#elsewhere')
   assert.equal(await page.textContent('#score'), '-1')
   assert.equal(calls.find((c) => c.data.action === 'create').data.message, 'A private test')
   assert.deepEqual(errors, [])
@@ -174,7 +182,7 @@ browserTest('mobile First Find keeps the share card without motion and does not 
   await page.click('#first-find-share')
   assert.deepEqual(await page.evaluate(() => window.sharedCard), {
     name: 'strangerlinks-first-find.png',
-    text: 'I left a new corner of the web on StrangerLinks. https://strangerlinks.online/'
+    text: 'FIRST FIND | Website number: 42 | strangerlinks.online'
   })
   await page.reload()
   await page.getByRole('button', { name: 'Recover my swap' }).click()
@@ -199,5 +207,50 @@ browserTest('a lost swap response recovers the same downloadable card without co
   await page.waitForSelector('#handoff-dialog[open] #first-find-save:enabled')
   assert.match(await page.textContent('#first-find-title'), /gallery\.example/)
   assert.equal(await page.locator('.first-find-confetti').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+
+browserTest('mobile web opens a no-frame pick in the same tab and Back restores vote and card', async t => {
+  const { page, errors } = await home(t, true, { reward: true, direct: true, reducedMotion: 'reduce' })
+  await page.fill('#url', 'https://gallery.example/')
+  await Promise.all([page.waitForURL('https://maps.example/'), page.click('#swap button')])
+  await page.goBack()
+  await page.waitForSelector('#first-find-home #first-find:not([hidden])')
+  assert.match(await page.getAttribute('#first-find-card', 'aria-label'), /Website number: 42/)
+  assert.equal(await page.textContent('#last'), 'maps.example')
+  assert.equal(await page.isVisible('#handoff-dialog'), false)
+  await page.click('#receipt [value="1"]')
+  await page.waitForSelector('#elsewhere')
+  assert.deepEqual(errors, [])
+})
+
+browserTest('desktop opens the pick in a new isolated tab, with no handoff menu', async t => {
+  const { page, errors } = await home(t, false, { direct: true })
+  if (await page.isVisible('#pin')) await page.uncheck('#pin')
+  await page.fill('#url', 'https://gallery.example/')
+  const [pick] = await Promise.all([page.waitForEvent('popup'), page.click('#swap button')])
+  await pick.waitForURL('https://maps.example/')
+  assert.equal(await pick.evaluate(() => window.opener), null)
+  assert.equal(await pick.evaluate(() => document.referrer), '')
+  assert.equal(await page.isVisible('#handoff-dialog'), false)
+  await pick.close()
+  await page.click('#receipt [value="1"]')
+  await page.waitForSelector('#elsewhere')
+  assert.deepEqual(errors, [])
+})
+
+browserTest('real desktop floating controls track the receipt across a direct handoff', async t => {
+  const { page, errors } = await home(t, false, { direct: true })
+  if (!(await page.evaluate(() => !!window.documentPictureInPicture?.requestWindow))) return t.skip('Document PiP unavailable')
+  await page.click('#url')
+  await page.waitForFunction(() => !!documentPictureInPicture.window?.document.querySelector('.vote'))
+  await page.fill('#url', 'https://gallery.example/')
+  const [pick] = await Promise.all([page.waitForEvent('popup'), page.click('#swap button')])
+  await pick.waitForURL('https://maps.example/')
+  await page.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('strong')?.textContent === 'maps.example')
+  assert.equal(await page.evaluate(() => documentPictureInPicture.window?.document.querySelector('.vote').disabled), false)
+  assert.equal(await page.evaluate(() => Array.from(documentPictureInPicture.window.document.querySelectorAll('button')).some(b => b.textContent === 'Report' && !b.disabled)), true)
+  await pick.close()
   assert.deepEqual(errors, [])
 })

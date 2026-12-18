@@ -1,0 +1,6 @@
+{
+  "appId": "online.strangerlinks.app",
+  "appName": "StrangerLinks",
+  "webDir": "www",
+  "server": { "hostname": "localhost", "iosScheme": "capacitor", "androidScheme": "https" }
+}
