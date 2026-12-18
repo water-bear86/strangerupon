@@ -49,7 +49,7 @@ async function home(t, mobile, { reducedMotion = 'no-preference', reward = false
     switch (url.pathname) {
       case '/api/swap':
         return route.fulfill({ json: { url: 'https://maps.example/',
-          ...(reward && data.url && { reward: { host: 'gallery.example' } }) } })
+          ...(reward && { reward: { host: 'gallery.example', ...(!data.url && { recovered: true }) } }) } })
       case '/api/vote':
         return route.fulfill({ json: { host: 'maps.example', vote: data.vote, score: data.vote } })
       case '/api/elsewhere':
@@ -179,6 +179,25 @@ browserTest('mobile First Find keeps the share card without motion and does not 
   await page.reload()
   await page.getByRole('button', { name: 'Recover my swap' }).click()
   await page.waitForSelector('#handoff-dialog[open]')
-  assert.equal(await page.isVisible('#first-find'), false)
+  await page.waitForSelector('#handoff-dialog[open] #first-find:not([hidden])')
+  assert.match(await page.textContent('#first-find-title'), /gallery\.example/)
+  assert.equal(await page.locator('.first-find-confetti').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+browserTest('a lost swap response recovers the same downloadable card without confetti', async t => {
+  const { page, errors } = await home(t, false, { reward: true })
+  await page.route('**/api/swap', route => route.request().postDataJSON().url
+    ? route.fulfill({ contentType: 'application/json', status: 200,
+        // A truncated body models a connection lost after the server committed.
+        body: '{"url":' })
+    : route.fallback())
+  await page.fill('#url', 'https://gallery.example/')
+  await page.click('#swap button')
+  const recover = page.getByRole('button', { name: 'Recover my swap' })
+  await recover.click()
+  await page.waitForSelector('#handoff-dialog[open] #first-find-save:enabled')
+  assert.match(await page.textContent('#first-find-title'), /gallery\.example/)
+  assert.equal(await page.locator('.first-find-confetti').count(), 0)
   assert.deepEqual(errors, [])
 })

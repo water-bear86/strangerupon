@@ -156,7 +156,7 @@
       title.textContent = 'First find! You’re the first to add ' + host + '.'
       card.setAttribute('aria-label', 'First Find card for ' + host + ' on StrangerLinks')
       panel.hidden = false
-      celebrate(layer || document.body)
+      if (reward.recovered !== true) celebrate(layer || document.body)
       if (!paint(host)) return say('The share image couldn’t load on this browser.')
       card.toBlob(blob => {
         if (currentGeneration !== generation) return

@@ -191,18 +191,21 @@ async function alternate(sql, visitor, incoming, alone, inspect) {
   return null
 }
 
+const recoveredReward = host => host ? { reward: { host, recovered: true } } : {}
+
 async function swap(sql, { visitor, requestId, url }, inspect, signal) {
   // A browser that lost the response can recover only its own outstanding
   // handoff. This path cannot submit a new link, even if the receipt expired.
   if (url === null) {
     const [receipt] = await sql`
-      SELECT destination, created_at FROM receipts r
+      SELECT destination, created_at, first_find_host FROM receipts r
       WHERE visitor = ${visitor} AND request_id = ${requestId} AND vote IS NULL
         AND created_at > now() - interval '1 day'
         AND NOT EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination)`
     if (!receipt) throw new ReviewError(404, 'No open swap found. Try submitting your link again.')
     checkDomain(receipt.destination)
-    return { url: receipt.destination, time: new Date(receipt.created_at).getTime() }
+    return { url: receipt.destination, time: new Date(receipt.created_at).getTime(),
+      ...recoveredReward(receipt.first_find_host) }
   }
   const submitted = normalizeUrl(url)
   checkDomain(submitted)
@@ -215,7 +218,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
              EXISTS (SELECT 1 FROM quarantine WHERE url = q.url) AS flagged,
              EXISTS (SELECT 1 FROM swap_queue WHERE url = ${submitted}) AS duplicate,
              EXISTS (SELECT 1 FROM quarantine WHERE url = ${submitted}) AS blocked,
-             r.destination, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported,
+             r.destination, r.first_find_host, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported,
              p.request_id AS pending_id, p.destination AS pending_url, p.created_at AS pending_at
       FROM waiting w LEFT JOIN next_queued(${visitor}) q ON true
       LEFT JOIN receipts r ON r.visitor = ${visitor}
@@ -226,7 +229,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
     if (state.destination) {
       if (state.reported) throw blockedReceipt(422)
       checkDomain(state.destination)
-      return { url: state.destination }
+      return { url: state.destination, ...recoveredReward(state.first_find_host) }
     }
     // An older tab or a lost response may leave the browser without its receipt.
     // Restore only the hostname and the recipient's own voting credentials.
@@ -258,7 +261,8 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
         ${replacement}, ${backup?.fromCollection ?? false})`
     const reward = result.first_find_host ? { host: result.first_find_host } : null
     switch (result.outcome) {
-      case 'ok': return { url: result.destination, committed: result.committed, ...(reward && { reward }) }
+      case 'ok': return { url: result.destination, committed: result.committed,
+        ...(result.committed ? reward && { reward } : recoveredReward(result.first_find_host)) }
       case 'vote': // Another tab swapped during review. Re-read its pending receipt.
       case 'retry': continue
       case 'duplicate': throw duplicate()

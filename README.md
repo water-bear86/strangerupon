@@ -46,7 +46,7 @@ The collection stores signed totals by link digest, with the public URL retained
 
 When a new site passes review and enters the swap queue, its contributor gets a brief confetti burst and a square **First Find** card. They can use **Share card** on browsers that support sharing files, or **Save PNG** and post the image manually. The card contains the reviewed hostname and StrangerLinks branding, not the submitted URL, a receipt, or a visitor ID. It never posts automatically. Reduced-motion visitors still get the card.
 
-The reward is one per reviewed hostname (bare and `www` count as one), not one per URL. The new migration seeds the history from records still available at rollout and stores only hostname hashes going forward. Sites with no surviving historical record cannot be backfilled. Retries and recovered handoffs do not issue another reward. Apply the database migration with the usual Netlify deployment before serving the updated swap function.
+The reward is one per reviewed hostname (bare and `www` count as one), not one per URL. The new migration seeds the history from records still available at rollout and stores only hostname hashes going forward. Sites with no surviving historical record cannot be backfilled. A lost handoff response can recover the same card from its original receipt, without issuing another reward or triggering confetti again. Apply the database migration with the usual Netlify deployment before serving the updated swap function.
 
 ## Domain migration
 

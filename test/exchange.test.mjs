@@ -150,8 +150,9 @@ describe('Postgres exchange', () => {
     const first = request('one', 'https://link-demo.net/start')
     const result = await swap(first, async url => url === first.url ? 'https://www.museum.org/maps' : url)
     assert.deepEqual(result.reward, { host: 'www.museum.org' })
-    assert.equal((await swap(first, assert.fail)).reward, undefined)
-    assert.equal((await swap({ ...first, url: null }, assert.fail)).reward, undefined)
+    const recoveredReward = { host: 'www.museum.org', recovered: true }
+    assert.deepEqual((await swap(first, assert.fail)).reward, recoveredReward)
+    assert.deepEqual((await swap({ ...first, url: null }, assert.fail)).reward, recoveredReward)
     const next = await swap(request('two', b))
     assert.equal(next.url, 'https://www.museum.org/maps')
     assert.equal(next.reward, undefined)

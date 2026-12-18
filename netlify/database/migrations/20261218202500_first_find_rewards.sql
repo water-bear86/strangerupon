@@ -5,6 +5,10 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
   SELECT sha256(convert_to(regexp_replace(rtrim(lower(hostname), '.'), '^www\.', ''), 'UTF8'));
 $$;
 
+-- Save only the card's hostname on the existing expiring swap receipt so a
+-- dropped response cannot strand the reward. No new durable identity linkage.
+ALTER TABLE receipts ADD COLUMN first_find_host text;
+
 CREATE TABLE rewarded_site_history (site_key bytea PRIMARY KEY);
 
 INSERT INTO rewarded_site_history (site_key)
@@ -39,6 +43,13 @@ BEGIN
       INSERT INTO rewarded_site_history VALUES (reward_site_key(hostname)) ON CONFLICT DO NOTHING;
       IF NOT FOUND THEN hostname := NULL; END IF;
     END IF;
+    IF result.committed AND hostname IS NOT NULL THEN
+      UPDATE receipts AS r SET first_find_host = hostname
+      WHERE r.visitor = who AND r.request_id = request_key;
+    END IF;
+  ELSIF result.outcome = 'ok' THEN
+    SELECT r.first_find_host INTO hostname FROM receipts AS r
+    WHERE r.visitor = who AND r.request_id = request_key;
   END IF;
   RETURN QUERY SELECT result.outcome, result.destination, result.committed, hostname;
 END;
