@@ -89,8 +89,8 @@ html:not(.desktop) header svg{width:24px;height:24px}
 .desktop #look{flex:none}
 #taskbar{display:flex;height:40px;position:fixed;z-index:4;bottom:0;left:0;right:0;color:white;
  background:linear-gradient(#4993fa,#286ee6 10%,#1958d7 21%,#2463e2 63%,#2567e3 87%,#083796)}
-#start{background:linear-gradient(#97cf86,#52a947 13%,#388433 44%,#459a3b 74%,#469e36 86%,#2a6d24);
- box-shadow:inset -3px 0 5px #1b611d,1px 0 3px #05298b;
+#start{background:linear-gradient(#499238,#408c35 13%,#32792d 44%,#3c8934 74%,#408e31 86%,#2a6d24);
+ box-shadow:inset -3px 0 5px #1b611d,inset 0 1px #97cf86,1px 0 3px #05298b;
  color:#fff;text-shadow:1px 2px #1d6224;display:flex;align-items:center;font:italic bold 24px "Trebuchet MS",Tahoma,sans-serif;
  gap:5px;padding:0 24px 2px 12px;border-radius:0 17px 17px 0}
 #start svg{height:31px;width:31px;filter:drop-shadow(0 1px 1px #093f21)}
