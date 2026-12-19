@@ -118,12 +118,15 @@ test('X failures cannot interrupt the handoff or undo the exchange', async () =>
   assert.equal(post.mock.callCount(), 2)
 })
 
-test('the one inline X base tag has a matching CSP hash', async () => {
+test('the homepage uses one X loader, configures each pixel once and matches the CSP hash', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8')
   const config = await readFile(new URL('../netlify.toml', import.meta.url), 'utf8')
   const tags = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].filter(([, code]) => code.includes('twq('))
   assert.equal(tags.length, 1)
-  assert.match(tags[0][1], /twq\('config','rltx9'\)/)
+  assert.ok(html.slice(0, html.indexOf('</head>')).includes(tags[0][0]))
+  assert.equal(html.split('https://static.ads-twitter.com/uwt.js').length - 1, 1)
+  const ids = [...tags[0][1].matchAll(/twq\('config','([^']+)'\)/g)].map(match => match[1])
+  assert.deepEqual(ids.sort(), ['rltx9', 'rnqrs'])
   const hash = createHash('sha256').update(tags[0][1]).digest('base64')
   assert.ok(config.includes("'sha256-" + hash + "'"))
 })

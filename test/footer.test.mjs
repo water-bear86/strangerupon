@@ -13,9 +13,13 @@ const footer = DomUtils.getElementsByTagName('footer', page)[0]
 test('the footer links only to X, GitHub and Discord', () => {
   const links = DomUtils.getElementsByTagName('a', footer)
   assert.deepEqual(links.map(node => node.attribs.href), [
-    'https://x.com/strangerupon', 'https://github.com/water-bear86/strangerupon',
+    'https://x.com/stranger_links', 'https://github.com/water-bear86/strangerupon',
     'https://discord.gg/5GF5yjuXBs'
   ])
+  assert.equal(DomUtils.textContent(links[0]).trim(), '@stranger_links')
+  assert.equal(links[0].attribs['aria-label'], '@stranger_links on X')
+  const account = DomUtils.getElementsByTagName('meta', page).find(node => node.attribs.name === 'twitter:site')
+  assert.equal(account?.attribs.content, '@stranger_links')
   const discord = links.at(-1)
   assert.equal(DomUtils.textContent(discord).trim(), 'Discord')
   assert.equal(discord.attribs.target, '_blank')

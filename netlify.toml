@@ -13,7 +13,7 @@
   for = "/*"
   [headers.values]
     # Hash covers only the exact inline X base tag in public/index.html.
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-s9ersLqMpLybX3a/buF/p9oBflz7J6How7LlSUVIdGQ=' https://static.ads-twitter.com/uwt.js; object-src 'none'; frame-src https:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; connect-src 'self' https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com; img-src 'self' data: https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-8m9HKF3En35ouFJnRlrAscFwhQr3WYYYUlyDY4itZsE=' https://static.ads-twitter.com/uwt.js; object-src 'none'; frame-src https:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; connect-src 'self' https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com; img-src 'self' data: https://analytics.twitter.com https://t.co https://ads-api.twitter.com https://ads-twitter.com"
     Referrer-Policy = "no-referrer"
     X-Content-Type-Options = "nosniff"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"

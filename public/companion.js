@@ -10,6 +10,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay, report
   let panel
   let remote
   let opening = false
+  let popupReported = false
   let state = {}
   let viewer
 
@@ -272,6 +273,17 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay, report
     return { win, root, host, controls, status, go, offer, open, flag }
   }
 
+  function reportPopupOpen() {
+    // Count a successful pin once per page, even if a vote reopens the window.
+    if (popupReported || !remote || remote.win.closed) return
+    popupReported = true
+    try {
+      window.twq?.('event', 'tw-rnqrs-rnx8g', { conversion_id: crypto.randomUUID() })
+    } catch {
+      // A blocked or failing pixel must never close the controls or disable pinning.
+    }
+  }
+
   async function openRemote() {
     if (opening || (remote && !remote.win.closed)) return
     opening = true
@@ -291,6 +303,7 @@ window.createCompanion = function ({ vote, explore, notify, accept, stay, report
         }
       }, { once: true })
       render()
+      reportPopupOpen()
     } catch {
       win?.close()
       if (pin.checked && !state.busy) {

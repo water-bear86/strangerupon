@@ -35,11 +35,11 @@ function harness({ desktop = true, installed = false, open, userAgent = 'Android
   const messages = []
   const window = { open, documentPictureInPicture: pip, focus() {}, addEventListener(name, handle) { events[name] = handle } }
   runInNewContext(client, {
-    window, document, URL, location: { origin }, navigator: { userAgent, userActivation }, localStorage: store,
+    window, document, URL, crypto, location: { origin }, navigator: { userAgent, userActivation }, localStorage: store,
     matchMedia: query => ({ matches: query.includes('standalone') ? installed : desktop })
   })
   const service = window.createCompanion({ explore, vote, accept, stay, notify: text => messages.push(text) })
-  return { controls, service, events, messages, document }
+  return { controls, service, events, messages, document, window }
 }
 
 test('pinning is opt-out, waits for field selection and remembers an unchecked box', () => {
@@ -70,7 +70,9 @@ test('a pending pin cannot duplicate or steal focus after an opt-out', async () 
   const request = Promise.withResolvers()
   let prompts = 0
   let closed = false
-  const { controls, document } = harness({ pip: { requestWindow() { prompts++; return request.promise } } })
+  const { controls, document, window } = harness({ pip: { requestWindow() { prompts++; return request.promise } } })
+  const events = []
+  window.twq = (...args) => events.push(args)
   const field = controls['#url']
   field.focus()
   field.click()
@@ -82,12 +84,15 @@ test('a pending pin cannot duplicate or steal focus after an opt-out', async () 
   request.resolve({ close() { closed = true } })
   await new Promise(resolve => setImmediate(resolve))
   assert.ok(closed)
+  assert.deepEqual(events, [])
 })
 
 test('a browser denial keeps the field usable without opening another tab', async () => {
-  const { controls, messages } = harness({
+  const { controls, messages, window } = harness({
     pip: { requestWindow: async () => { throw new Error('denied') } }, open: assert.fail
   })
+  const events = []
+  window.twq = (...args) => events.push(args)
   const field = controls['#url']
   let focused = false
   field.focus()
@@ -96,6 +101,7 @@ test('a browser denial keeps the field usable without opening another tab', asyn
   assert.equal(focused, true)
   assert.equal(controls['#pin'].checked, false)
   assert.match(messages[0], /Return to this tab/)
+  assert.deepEqual(events, [])
 })
 
 test('a desktop without pinning never opens or navigates a tab on its own', () => {
@@ -226,6 +232,53 @@ test('pinned controls wait for an explicit isolated link or dismissal, including
   service.sync({ receipt: { id: 'y', host: 'next.example' }, openLink: 'https://next.example/' })
   open.click({ currentTarget: open })
   assert.deepEqual(actions, ['stay', 'https://next.example/'])
+})
+
+test('X counts the first rendered popup once, with no swap, link or visitor data', async () => {
+  const events = []
+  const request = Promise.withResolvers()
+  let opens = 0
+  const { controls, service, document, window } = harness({
+    pip: { requestWindow: () => ++opens === 1 ? request.promise : floatingWindow(controls).tab }
+  })
+  window.twq = (...args) => events.push(args)
+  const popup = floatingWindow(controls)
+  controls['#url'].focus()
+  controls['#url'].click()
+  assert.equal(opens, 1)
+  assert.equal(events.length, 0)
+  document.activeElement = null
+  request.resolve(popup.tab)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(events.length, 1)
+  const [[action, id, data]] = events
+  assert.equal(action, 'event')
+  assert.equal(id, 'tw-rnqrs-rnx8g')
+  assert.deepEqual(Object.keys(data), ['conversion_id'])
+  assert.match(data.conversion_id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+  service.sync({ receipt: { id: 'private', host: 'gallery.example', vote: 1 } })
+  service.pinControls()
+  popup.tab.close()
+  service.pinControls()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(opens, 2)
+  assert.equal(events.length, 1)
+})
+
+test('a failing X pixel cannot close a working popup or turn off pinning', async () => {
+  const { controls, service, document, window, messages } = harness({
+    pip: { requestWindow: async () => popup.tab }
+  })
+  const popup = floatingWindow(controls)
+  document.activeElement = null
+  let calls = 0
+  window.twq = () => { calls++; throw new Error('blocked') }
+  service.pinControls()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls, 1)
+  assert.equal(popup.tab.closed, false)
+  assert.equal(controls['#pin'].checked, true)
+  assert.deepEqual(messages, [])
 })
 
 test('opt-out closes an existing pin across tabs and prevents restoration', async () => {

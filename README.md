@@ -1,6 +1,6 @@
 # StrangerLinks
 
-[Swap a website](https://strangerlinks.online/) · [@strangerupon on X](https://x.com/strangerupon)
+[Swap a website](https://strangerlinks.online/) · [@stranger_links on X](https://x.com/stranger_links)
 
 Leave a website for the next stranger. Discover one a stranger left for you.
 
@@ -60,7 +60,7 @@ The public name is StrangerLinks and the canonical address is https://strangerli
 
 The owner queue stays at https://strangerupon.online/queue/ so already registered security keys continue to work with the original relying-party ID. Opening `/queue/` on the new domain redirects temporarily to that private queue. Keep the old domain attached and renewed, with TLS. Do not replace its Netlify hostname with a registrar-level forwarding service. The original Keychain service name, launcher origin, API origins, Discord interactions endpoint and notification queue links remain valid. No credential, database or application secret changes are required.
 
-The X handle and GitHub repository keep their existing working URLs. The original logo asset paths remain as compatibility copies of the updated artwork. Browser storage keys stay unchanged; browser storage itself is origin-scoped, so old-domain votes and visitor IDs do not transfer automatically. Existing how-to recordings show the prior branding; their instructions and links remain usable.
+The X handle is @stranger_links. The GitHub repository keeps its existing URL. The original logo asset paths remain as compatibility copies of the updated artwork. Browser storage keys stay unchanged. Browser storage is origin-scoped, so old-domain votes and visitor IDs do not transfer automatically. Existing how-to recordings show the prior branding.
 
 ## Run the tests
 
