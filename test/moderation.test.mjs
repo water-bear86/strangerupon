@@ -816,6 +816,59 @@ test('resolves the background against the final URL and skips hidden images and 
   assert.equal(reviews.length, 2)
 })
 
+test('responsive, lazy and background art reach both reviewers without a browser', async () => {
+  for (const tag of [
+    '<img srcset="tiny.jpg 120w, map.jpg 512w, full.jpg 1800w">',
+    '<img data-src="map.jpg">',
+    '<img data-srcset="map.jpg 1x, full.jpg 2x">',
+    '<main style="background-image: url(\'map.jpg\')"></main>',
+    '<body style="background: url(map.jpg) center no-repeat">'
+  ]) {
+    const { options, calls, reviews } = browser({ body: tag }, await still(420, 310))
+    const checked = []
+    options.checkUrl = url => checked.push(url)
+    assert.equal(await moderate(origin, options), origin)
+    assert.deepEqual(checked, [origin, origin + 'map.jpg'])
+    assert.deepEqual(calls.map(c => c.path), ['/', '/map.jpg'])
+    assert.equal(reviews.length, 2)
+    assert.equal(reviews[0].body.state[1].type, 'image_url')
+    assert.deepEqual(reviews[0].body.state[1], reviews[1].body.messages[1].content[1])
+  }
+})
+
+test('embedded raster images are decoded and resampled, never sent as original markup', async () => {
+  const gif = (await animatedGif(3)).toString('base64')
+  const { options, calls, reviews, models } = browser({ body: '<img src="data:image/gif;base64,' + gif + '">' })
+  models.content = () => result('{"activity":"original_work","verdict":"not_pg","reason":"offensive"}')
+  await assert.rejects(moderate(origin, options), { code: 'offensive' })
+  assert.equal(calls.length, 1)
+  assert.equal(reviews.length, 2)
+  assert.equal(JSON.stringify(reviews).includes(gif), false)
+  const images = reviews[0].body.state.slice(1)
+  assert.equal(images.length, 3)
+  assert.ok(images.every(frame => frame.image_url.url.startsWith('data:image/jpeg;base64,')))
+  assert.deepEqual(images, reviews[1].body.messages[1].content.slice(1))
+})
+
+test('new artwork sources cannot bypass URL, quarantine or decoder checks', async () => {
+  for (const tag of [
+    '<img data-src="https://127.0.0.1/secret">',
+    '<img srcset="http://museum.org/private.jpg 512w">',
+    '<main style="background:url(/blocked.jpg)"></main>',
+    '<img src="data:image/svg+xml;base64,PHN2Zy8+">',
+    '<img src="data:image/png;base64,bm90IGFuIGltYWdl">',
+    '<img src="https://127.0.0.1/secret" data-src="/ok.jpg">'
+  ]) {
+    const { options, calls, reviews } = browser({ body: tag })
+    options.checkUrl = url => {
+      if (url === origin + 'blocked.jpg') throw new ReviewError(422, 'Reported')
+    }
+    await assert.rejects(moderate(origin, options), { status: 422 })
+    assert.equal(calls.length, 1)
+    assert.equal(reviews.length, 0)
+  }
+})
+
 test('neither metadata alone nor private or non-HTTPS assets unlock a sparse page', async () => {
   for (const tag of [
     '<meta property="og:image" content="share.png">', '<img style="display:none" src="hidden.jpg">',

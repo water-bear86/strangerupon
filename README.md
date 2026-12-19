@@ -152,7 +152,7 @@ The logs distinguish page extraction, visual evidence, device review and content
 | `test/` | Moderation, retry, reporting and concurrency tests |
 | `brand/` | Transparent logo and X header |
 
-The popular-domain filter excludes the first 100 domains in the December 12, 2026 [Tranco ranking](https://tranco-list.eu/) and their subdomains, including redirects to those sites. Ranks 101–500 go through the normal safety and discovery checks. To refresh the ranking, replace `top500.json` with the first 500 domain names in rank order from the [daily CSV](https://tranco-list.eu/top-1m.csv.zip), update the date in `exchange.mjs`, and run the tests.
+The same safety and discovery checks apply regardless of a domain’s popularity. StrangerLinks still excludes its own domains and checks redirects and image hosts. For pages with little text, the reviewer can also sample responsive and lazy-loaded images, embedded raster artwork and inline backgrounds on the body or main element.
 
 Footer icons come from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/13.21.0). X and GitHub are trademarks of their respective owners.
 

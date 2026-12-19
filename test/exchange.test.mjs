@@ -8,20 +8,15 @@ import { PGlite } from '@electric-sql/pglite'
 import { checkDomain, checkUrl, exchange, report, visitorHash } from '../exchange.mjs'
 import { castVote } from '../netlify/functions/vote.mjs'
 import { moderate, ReviewError } from '../moderation.mjs'
-import ranking from '../top500.json' with { type: 'json' }
 
-test('excludes only the first 100 ranked domains and their subdomains on label boundaries', () => {
-  assert.equal(new Set(ranking).size, 500)
-  for (const host of ranking.slice(0, 100)) {
-    assert.throws(() => checkDomain('https://' + host), { status: 422, code: 'popular', message: /top 100/ })
-    assert.throws(() => checkDomain('https://one.two.' + host + '/a'), { status: 422 })
+test('ranked sites, hosted blogs and shared image hosts can enter the normal review', async () => {
+  for (const host of ['google.com', 'en.wikipedia.org', 'github.com', 'art.blogspot.com', 'images.cloudfront.net']) {
+    const url = 'https://' + host + '/collection'
+    await checkUrl(url, async () => Response.json({ Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] }))
+    await assert.rejects(checkUrl(url, async () => Response.json({
+      Status: 0, Answer: [{ type: 1, data: '0.0.0.0' }]
+    })), { code: 'domain_blocked' })
   }
-  for (const host of ranking.slice(100)) {
-    checkDomain('https://' + host)
-    checkDomain('https://one.two.' + host + '/a')
-  }
-  checkDomain('https://notgoogle.com/')
-  checkDomain('https://google.com.museum.org/')
 })
 
 test('a direct publication post is still subject to the DNS filter, redirects and both reviewers', async () => {
@@ -54,15 +49,17 @@ test('a direct publication post is still subject to the DNS filter, redirects an
   }
   await assert.rejects(moderate(post, options), { status: 422, message: /gated/ })
   assert.equal(calls.length, 2)
-  options.request = (_, resolve) => {
+  const serve = options.request
+  options.request = (config, resolve) => {
+    if (config.servername === 'news.google.com') return serve(config, resolve)
     const response = Readable.from([])
     response.statusCode = 302
     response.headers = { location: 'https://news.google.com/p/article' }
     resolve(response)
     return response
   }
-  await assert.rejects(moderate(post, options), { status: 422, message: /top 100/ })
-  assert.equal(calls.length, 2)
+  await assert.rejects(moderate(post, options), { status: 422, message: /gated/ })
+  assert.equal(calls.length, 4)
 })
 
 test('excludes the site, its subdomains and Netlify aliases on label boundaries', () => {
@@ -424,9 +421,21 @@ describe('Postgres exchange', () => {
       const deny = async () => { throw new ReviewError(status, 'denied') }
       await assert.rejects(swap(request('first', a), deny), { status })
     }
-    await assert.rejects(swap(request('first', 'https://maps.google.com/'), assert.fail), { status: 422 })
+    await assert.rejects(swap(request('first', 'https://strangerlinks.online/'), assert.fail), { code: 'self_link' })
     assert.deepEqual(await pending(), original)
     assert.deepEqual(await sql`SELECT * FROM receipts`, [])
+  })
+
+  test('a previously excluded domain reaches review and can enter the queue on approval', async () => {
+    const link = 'https://maps.google.com/'
+    const checked = []
+    const result = await swap(request('first', link), async url => {
+      checked.push(url)
+      return url
+    })
+    assert.equal(checked[0], link)
+    assert.equal(result.url, seed)
+    assert.equal((await pending()).url, link)
   })
 
   test('a promotion explains the rejection to its submitter and leaves the queue intact', async () => {

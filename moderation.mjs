@@ -20,7 +20,7 @@ const sensitiveKey = /token|secret|password|passwd|signature|credential|session|
 const sensitiveValue = /[a-z0-9_-]{48,}|[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\//i
 const adult = /porn(?:hub|ography|ographic|videos?|sites?|stars?|tube)?\b|\b(nsfw|hentai|onlyfans|xvideos|xhamster|redtube|xxx)\b/i
 
-const invalid = () => new ReviewError(400, 'Paste a public website that uses HTTPS.')
+const invalid = () => new ReviewError(400, 'Paste a public website that uses HTTPS.', 'invalid_url')
 const unreadable = () => new ReviewError(422, 'We couldn’t read that page. Try another public website.', 'unreadable')
 const pageTooLarge = () => new ReviewError(422, 'That page is too large to review. Try a smaller page on the same site.', 'page_too_large')
 // Only send our own messages and fixed diagnostic codes, never reviewer output.
@@ -65,7 +65,7 @@ export function normalizeUrl(input) {
     if (/^(utm_.*|gclid|fbclid|msclkid)$/i.test(key)) {
       url.searchParams.delete(key)
     } else if (sensitiveKey.test(key.replace(/\W|_/g, '')) || sensitiveValue.test(value)) {
-      throw new ReviewError(400, 'Share a public link without private details or redirects.')
+      throw new ReviewError(400, 'Share a public link without private details or redirects.', 'private_parameters')
     }
   }
   if (url.href.length > 2048) throw invalid()
@@ -131,7 +131,7 @@ async function download(url, types, { resolveHost = lookup, request = get, check
         throw new ReviewError(422, 'This site restricted access for our checker, even if it opens for you. Try a different public page.', 'access_denied')
       }
       if (types === pageTypes && [404, 410].includes(statusCode)) {
-        throw new ReviewError(422, 'We couldn’t find that page. Check the link or try another one.')
+        throw new ReviewError(422, 'We couldn’t find that page. Check the link or try another one.', 'page_missing')
       }
       // A genuinely absent illustration is different from one the server
       // refused to show us, a failed policy check or an undecodable image.
@@ -215,6 +215,28 @@ function reviewText({ text, controlLabels, outsideMain, conditionalText, heading
   throw unverified('page')
 }
 
+// Recognize lazy and responsive galleries with no ordinary src. For width
+// descriptors, prefer the variant closest to the reviewer's 512px image limit.
+function artworkSource(attrs) {
+  const src = attrs.src?.trim()
+  if (src) return src
+  const set = attrs.srcset || attrs['data-srcset']
+  if (!set) return attrs['data-src']?.trim()
+  if (set.length > 8192 || /\bdata:/i.test(set)) return
+  let best
+  let distance = Infinity
+  for (const entry of set.split(',')) {
+    const match = /^(\S+)(?:\s+(\d{1,5})w|\s+\d+(?:\.\d+)?x)?$/.exec(entry.trim())
+    if (!match) continue
+    const delta = Math.abs(Number(match[2] ?? 512) - 512)
+    if (delta < distance) {
+      distance = delta
+      best = match[1]
+    }
+  }
+  return best
+}
+
 function excerpt(html) {
   const hidden = new Set(['script', 'style', 'template', 'noscript', 'svg'])
   let depth = 0
@@ -279,24 +301,29 @@ function excerpt(html) {
       if (name === 'base') base ??= attrs.href
       // Prefer a visible foreground image to a decorative background. Never
       // follow anchors or treat a social preview as evidence of page content.
-      if (name === 'img' && attrs.src?.trim() &&
+      const artwork = name === 'img' ? artworkSource(attrs) : null
+      if (artwork &&
           ![attrs.width, attrs.height].some(n => /^\d+$/.test(n) && Number(n) < 16)) {
-        firstImage ||= attrs.src
+        firstImage ||= artwork
         // Prefer figures and large main images, then artwork over navigation
         // graphics. Keep equally ranked candidates in document order.
-        const path = attrs.src.trim().split(/[?#]/, 1)[0]
+        const path = artwork.split(/[?#]/, 1)[0]
         const prominent = figureDepth || (mainDepth && Number(attrs.width) >= 320 && Number(attrs.height) >= 180)
         const rank = prominent ? prominentRank : (mainDepth ? 2 : 0) + (controlDepth ? 1 : 2)
         if (rank >= previewRank && !conditionalDepth && !/^(?:data|blob):|\/$|\.svg$/i.test(path) &&
             !/\b(?:logo|loading|spinner|icon|placeholder)\b/i.test(attrs.alt || '') &&
             ![attrs.width, attrs.height].some(n => /^\d+$/.test(n) && Number(n) < 64)) {
           if (rank > previewRank) previews.clear()
-          previews.add(attrs.src.trim().split('#', 1)[0])
+          previews.add(artwork.split('#', 1)[0])
           previewRank = rank
         }
       }
       if (name === 'body') background = attrs.background
-      const src = name === 'a' ? attrs.href : name === 'body' ? background : attrs.src || attrs['data-src'] ||
+      if ((name === 'body' || name === 'main') && attrs.style) {
+        const match = /(?:^|;)\s*background(?:-image)?\s*:\s*url\(\s*(['"]?)([^'"\s()]+)\1\s*\)/i.exec(attrs.style)
+        if (match) background = match[2]
+      }
+      const src = name === 'a' ? attrs.href : name === 'body' ? background : artwork || attrs.src || attrs['data-src'] ||
         (name === 'meta' && attrs.property === 'og:image' ? attrs.content : '')
       const path = (src || '').split(/[?#]/, 1)[0]
       if (adult.test(path) || adult.test(attrs.alt || '')) throw rejected('adult')
@@ -310,7 +337,7 @@ function excerpt(html) {
       if (['img', 'video', 'source', 'iframe'].includes(name) || attrs.property === 'og:image') {
         // One product's colour variants shouldn't fill the entire sample.
         const alt = attrs.alt?.trim()
-        const hint = [alt?.slice(0, 90), path.startsWith('data:') ? '' : path.slice(-100)].filter(Boolean)
+        const hint = [alt?.slice(0, 90), /^data:/i.test(path) ? '' : path.slice(-100)].filter(Boolean)
         if (hint.length && !seenMedia.has(alt) && !seenMedia.has(path)) {
           if (alt) seenMedia.add(alt)
           if (path) seenMedia.add(path)
@@ -555,6 +582,18 @@ export async function withinDeadline(signal, work) {
   }
 }
 
+// Only a supported raster can be embedded. sampleImage still checks signatures,
+// pixel limits and animation lengths, and re-encodes every frame.
+function inlineArtwork(image) {
+  if (image.length > 4 * Math.ceil(maxDownloadBytes / 3) + 64) throw unverified('visual')
+  const match = /^data:(image\/[a-z]+);base64,([a-z0-9+/]+={0,2})$/i.exec(image)
+  const type = match?.[1].toLowerCase()
+  if (!imageTypes.includes(type)) throw unverified('visual')
+  const bytes = Buffer.from(match[2], 'base64')
+  if (bytes.length > maxDownloadBytes) throw unverified('visual')
+  return { bytes, type }
+}
+
 async function readPage(url, options, signal) {
   const html = await download(url, pageTypes, options, signal)
   if (html.frameBlocked) options.onFrameBlocked?.(html.url)
@@ -569,18 +608,23 @@ async function readPage(url, options, signal) {
   const { frames } = evidence
   const seen = new Set()
   for (const image of images) {
-    if (!image || image.length > 2048 || base?.length > 2048) throw unverified('visual')
+    if (!image) throw unverified('visual')
     let asset
     let href
     try {
-      const source = new URL(image, new URL(base || '', page.url))
-      href = normalizeUrl(source.href)
-      if (seen.has(href)) continue
-      seen.add(href)
-      asset = await download(new URL(href), imageTypes, options, signal)
+      if (/^data:/i.test(image)) {
+        asset = inlineArtwork(image)
+      } else {
+        if (image.length > 2048 || base?.length > 2048) throw unverified('visual')
+        const source = new URL(image, new URL(base || '', page.url))
+        href = normalizeUrl(source.href)
+        if (seen.has(href)) continue
+        seen.add(href)
+        asset = await download(new URL(href), imageTypes, options, signal)
+      }
     } catch (error) {
       // Never offer a browser as an alternative route around a URL policy denial.
-      if (error instanceof ReviewError && error.code === 'unverified_visual') {
+      if (href && error instanceof ReviewError && error.code === 'unverified_visual') {
         evidence.requiredImages.add(href)
         continue
       }
@@ -595,7 +639,10 @@ async function readPage(url, options, signal) {
     const samples = await sampleImage(asset, signal, {
       supplemental, remaining: maxFrames - frames.length
     }).catch(() => { throw unavailable() })
-    if (!samples.length) evidence.requiredImages.add(href)
+    if (!samples.length) {
+      if (!href) throw unverified('visual')
+      evidence.requiredImages.add(href)
+    }
     frames.push(...samples)
     if (frames.length === maxFrames) break
   }

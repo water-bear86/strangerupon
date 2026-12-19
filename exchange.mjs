@@ -1,10 +1,7 @@
 import { moderate, normalizeUrl, ReviewError, withinDeadline } from './moderation.mjs'
-import ranking from './top500.json' with { type: 'json' }
 import { fileSiteReport, ticketReceipt } from './tickets.mjs'
 export { visitorHash } from './receipt-request.mjs'
 
-// First 500 entries of Tranco's 2026-12-12 daily top-1m.csv, https://tranco-list.eu/.
-const popular = new Set(ranking.slice(0, 100))
 const starterSites = ['https://www.firstsounds.org/', 'https://www.gutenberg.org/', 'https://www.fourmilab.ch/earthview/']
 const recoveredMessage = 'The reported waiting link was removed. Your site is waiting for the next stranger.'
 const duplicate = () => new ReviewError(409, 'That link is already waiting for a stranger. Try a different one.', 'duplicate')
@@ -18,14 +15,7 @@ export function checkDomain(url) {
   if (['strangerlinks.online', 'strangerupon.online', 'strangerupon.xyz'].some(domain =>
     host === domain || host.endsWith('.' + domain)) ||
       host === 'strangerupon.netlify.app' || host.endsWith('--strangerupon.netlify.app')) {
-    throw new ReviewError(422, 'StrangerLinks can’t swap itself. Try another site.')
-  }
-  const parts = host.split('.')
-  for (let i = 0; i < parts.length - 1; i++) {
-    const domain = parts.slice(i).join('.')
-    if (popular.has(domain)) {
-      throw new ReviewError(422, 'That’s a top 100 domain. Try a lesser-known corner of the web.', 'popular')
-    }
+    throw new ReviewError(422, 'StrangerLinks can’t swap itself. Try another site.', 'self_link')
   }
 }
 
@@ -49,9 +39,9 @@ export async function checkUrl(url, lookup = fetch, signal) {
     console.warn('Review unavailable', 'domain', 'lookup_failed')
     throw unavailable()
   }
-  if (data.Status === 3) throw new ReviewError(422, 'We couldn’t find that domain. Check the spelling and try again.')
+  if (data.Status === 3) throw new ReviewError(422, 'We couldn’t find that domain. Check the spelling and try again.', 'domain_missing')
   if (data.Answer?.some(a => ['0.0.0.0', '::'].includes(a.data))) {
-    throw new ReviewError(422, 'Our safety filter blocked that domain. Try a different site.')
+    throw new ReviewError(422, 'Our safety filter blocked that domain. Try a different site.', 'domain_blocked')
   }
   if (data.Status !== 0 || !data.Answer?.some(a => a.type === 1)) {
     console.warn('Review unavailable', 'domain', 'no_answer')
