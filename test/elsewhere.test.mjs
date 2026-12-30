@@ -101,7 +101,7 @@ test('someone taking and liking my submission cannot send its host right back to
   assert.deepEqual(await pick(viewer), { status: 200, body: { empty: true } })
 })
 
-test('both URL and host need a positive balance, including after vote changes and reports', async () => {
+test('global quarantine blocks recommendations while one visitor report does not', async () => {
   const viewer = await receipt(home, -1)
   const first = await receipt(maps, 1)
   const second = await receipt(art, -1)
@@ -109,6 +109,7 @@ test('both URL and host need a positive balance, including after vote changes an
   assert.deepEqual(await pick(viewer), empty) // The host is tied.
   await vote(second, 1)
   await receipt(art, -1)
+  await receipt(maps, 1)
   await sql`INSERT INTO quarantine (url) VALUES (${maps})`
   assert.deepEqual(await pick(viewer), empty) // Positive host, but the remaining URL is tied.
   await sql`DELETE FROM quarantine WHERE url = ${maps}`
@@ -119,8 +120,8 @@ test('both URL and host need a positive balance, including after vote changes an
     return url
   })
   assert.deepEqual(reviewed, [maps])
-  assert.deepEqual(result, empty)
-  assert.equal((await history(viewer)).length, 1)
+  assert.equal(result.body.url, maps)
+  assert.equal((await history(viewer)).length, 2)
 })
 
 test('overlapping taps and retries share one receipt, then either vote unlocks a fresh host', async () => {

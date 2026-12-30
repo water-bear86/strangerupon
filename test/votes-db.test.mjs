@@ -27,6 +27,9 @@ before(async () => {
     ('expired', gen_random_uuid(), ${c}, now() - interval '2 days')`
   await sql`INSERT INTO quarantine (url) VALUES ('https://blocked.org/')`
   await db.exec(await migration('20261213162500_votes'))
+  await db.exec(await migration('20261215130000_discoveries'))
+  await db.exec(await migration('20261216190000_quarantine_recovery'))
+  await db.exec(await migration('20261216193000_report_review'))
 })
 beforeEach(() => db.exec('BEGIN'))
 afterEach(() => db.exec('ROLLBACK'))
@@ -70,7 +73,7 @@ test('one contribution per receipt, grouped by host, with signed edits and durab
   assert.deepEqual(await sql`SELECT * FROM site_scores`, [{ host: 'museum.org', score: 2 }])
 })
 
-test('invalid choices, forged and expired receipts cannot change a score or quarantine a site', async () => {
+test('invalid choices, forged and expired receipts cannot change scores or create reports', async () => {
   const id = randomUUID()
   await sql`INSERT INTO receipts (visitor, request_id, destination) VALUES ('one', ${id}, ${c})`
   for (const choice of [null, 0, 2, -2]) assert.deepEqual(await vote('one', id, choice), [])
@@ -79,12 +82,13 @@ test('invalid choices, forged and expired receipts cannot change a score or quar
   assert.equal(await report('two', id), false)
   assert.deepEqual(await sql`SELECT * FROM site_scores`, [])
   assert.deepEqual(await sql`SELECT * FROM quarantine WHERE url = ${c}`, [])
+  assert.deepEqual(await sql`SELECT * FROM site_reports WHERE url = ${c}`, [])
   assert.equal((await swap('one', randomUUID(), b, 1)).outcome, 'vote')
   await sql`UPDATE receipts SET created_at = now() - interval '2 days' WHERE visitor = 'one'`
   assert.equal((await swap('one', randomUUID(), b, 1)).outcome, 'ok')
 })
 
-test('a report clears pending or voted swaps once and neutralizes any prior score', async () => {
+test('a report suppresses only its visitor, expires, and never creates global quarantine', async () => {
   for (const rating of [null, 1, -1]) {
     const visitor = 'user' + rating
     const id = randomUUID()
@@ -94,9 +98,25 @@ test('a report clears pending or voted swaps once and neutralizes any prior scor
     assert.equal(await report(visitor, id), true)
     assert.equal(await report(visitor, id), true)
     assert.deepEqual(await vote(visitor, id, 1), [])
-    assert.deepEqual(await sql`SELECT url FROM quarantine WHERE url = ${url}`, [{ url }])
+    assert.deepEqual(await sql`SELECT url, request_id, status FROM site_reports WHERE visitor = ${visitor}`,
+      [{ url, request_id: id, status: 'pending' }])
+    assert.equal((await sql`SELECT site_suppressed(${visitor}, ${url}) AS blocked`)[0].blocked, true)
+    assert.equal((await sql`SELECT site_suppressed('another', ${url}) AS blocked`)[0].blocked, false)
+    assert.deepEqual(await sql`SELECT url FROM quarantine WHERE url = ${url}`, [])
     assert.deepEqual(await sql`SELECT vote FROM receipts WHERE request_id = ${id}`, [{ vote: 0 }])
     assert.deepEqual(await sql`SELECT * FROM site_scores WHERE score <> 0`, [])
   }
+  const reported = a + '&test=null'
+  await sql`UPDATE site_reports
+    SET reported_at = now() - interval '31 days', expires_at = now() - interval '1 day'
+    WHERE visitor = 'usernull' AND url = ${reported}`
+  assert.equal((await sql`SELECT site_suppressed('usernull', ${reported}) AS blocked`)[0].blocked, false)
   assert.equal((await swap('usernull', randomUUID(), b, 1)).outcome, 'ok')
+})
+
+test('legacy global quarantine is bounded by its expiry', async () => {
+  await sql`INSERT INTO quarantine (url) VALUES (${c})`
+  assert.equal((await sql`SELECT site_quarantined(${c}) AS blocked`)[0].blocked, true)
+  await sql`UPDATE quarantine SET expires_at = now() - interval '1 second' WHERE url = ${c}`
+  assert.equal((await sql`SELECT site_quarantined(${c}) AS blocked`)[0].blocked, false)
 })

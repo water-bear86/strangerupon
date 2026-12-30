@@ -161,8 +161,11 @@ describe('Postgres exchange', () => {
     await swap(request('next', a))
     await assert.rejects(swap(loser, assert.fail), needsVote)
     await report(sql, winner.visitor, winner.requestId)
-    const backup = await swap(loser)
-    assert.ok(![a, b, c].includes(backup.url))
+    await assert.rejects(swap(loser, assert.fail), {
+      status: 409, message: /waiting link is one you reported/
+    })
+    assert.equal((await swap(request('stranger', b))).url, a)
+    assert.equal((await swap(loser)).url, b)
     assert.equal((await pending()).url, c)
   })
 
@@ -331,12 +334,12 @@ describe('Postgres exchange', () => {
     assert.equal((await pending()).url, a)
   })
 
-  test('an exhausted recovery pool advances past a reported link without handing it off', async () => {
+  test('an exhausted recovery pool advances past a quarantined link without handing it off', async () => {
     await sql`INSERT INTO quarantine (url) VALUES
       (${seed}), ('https://www.gutenberg.org/'), ('https://www.fourmilab.ch/earthview/')`
     const next = request('first', a)
     await assert.rejects(swap(next), {
-      status: 409, message: /reported waiting link was removed/
+      status: 409, message: /quarantined waiting link was removed/
     })
     assert.equal((await pending()).url, a)
     assert.deepEqual(await sql`SELECT * FROM receipts`, [])
@@ -417,7 +420,7 @@ describe('Postgres exchange', () => {
     assert.equal((await sql`SELECT * FROM receipts`).length, 1)
   })
 
-  test('only the recipient can report a site and quarantine prevents delivery or resubmission', async () => {
+  test('only the recipient is suppressed while another visitor can still receive the reported site', async () => {
     const first = request('first', a)
     await swap(first)
     await report(sql, first.visitor, first.requestId)
@@ -427,13 +430,22 @@ describe('Postgres exchange', () => {
     await assert.rejects(report(sql, visitorHash('first'), second.requestId), { status: 404 })
     assert.deepEqual(await report(sql, second.visitor, second.requestId), { reported: true })
     await assert.rejects(swap(second), { status: 422, message: /earlier swap was reported/ })
-    await assert.rejects(swap(request('fourth', a), assert.fail), { status: 422, message: /reported and is blocked/ })
-    const backup = await swap(request('fourth', c))
-    assert.ok(![a, c, seed].includes(backup.url))
+    await assert.rejects(swap(request('second', a), assert.fail), {
+      status: 422, message: /reported and is blocked/
+    })
+    const before = await pending()
+    await assert.rejects(swap(request('second', c), assert.fail), {
+      status: 409, message: /waiting link is one you reported/
+    })
+    assert.deepEqual(await pending(), before)
+    assert.equal((await swap(request('fourth', c))).url, a)
+    await assert.rejects(swap(request('second', b), async () => a), {
+      status: 422, message: /reported and is blocked/
+    })
     assert.equal((await pending()).url, c)
   })
 
-  test('a report during review distinguishes a blocked redirect from a blocked replay', async () => {
+  test('a report during review blocks its replay without blocking another visitor redirect', async () => {
     await swap(request('first', a))
     const second = request('second', b)
     await assert.rejects(swap(second, async url => {
@@ -443,10 +455,7 @@ describe('Postgres exchange', () => {
       }
       return url
     }), { status: 503, message: /earlier swap was reported/ })
-    const before = await pending()
-    await assert.rejects(swap(request('third', c), async () => a), {
-      status: 422, message: /reported and is blocked/
-    })
-    assert.deepEqual(await pending(), before)
+    assert.equal((await swap(request('third', c), async () => a)).url, b)
+    assert.equal((await pending()).url, a)
   })
 })

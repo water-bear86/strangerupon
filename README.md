@@ -12,17 +12,17 @@ No account is needed. Paste a public HTTPS link. Once it passes review, Stranger
 
 After either vote, choose **Take me somewhere else →** for a site another stranger liked. Each new pick gets its own vote. You can keep exploring while your submission waits. To make another direct swap, choose **Swap another link** once another visitor has taken yours.
 
-Each swap gives you one vote. A thumbs up adds one point to the hostname’s score, and a thumbs down subtracts one. The score appears after you vote. Switching sides changes it by two points. Reporting a site removes your vote and quarantines that exact URL. Scores never change the order of swaps.
+Each swap gives you one vote. A thumbs up adds one point to the hostname’s score, and a thumbs down subtracts one. The score appears after you vote. Switching sides changes it by two points. Reporting a site removes your vote, keeps that exact URL away from your browser and opens a 30-day review request. Scores never change the order of swaps.
 
 The browser shows your latest handoff for up to 24 hours. After that, its voting receipt expires.
 
-Use **I think I found a problem** on the homepage to send the team a private message about StrangerUpon. No account or swap is required. The form does not attach your visitor ID, ad attribution or swap details. Use **Report this site** after a swap to quarantine a specific unsafe link.
+Use **I think I found a problem** on the homepage to send the team a private message about StrangerUpon. No account or swap is required. The form does not attach your visitor ID, ad attribution or swap details. Use **Report this site** after a swap to stop receiving a specific unsafe link and place it in the review queue.
 
-There’s one waiting link. A Postgres transaction exchanges it only if the review still applies to the current link. If two people submit at once, the second swap checks the new link. Retrying a completed request returns its original destination for up to a day unless someone has reported it.
+There’s one waiting link. A Postgres transaction exchanges it only if the review still applies to the current link. If two people submit at once, the second swap checks the new link. Retrying a completed request returns its original destination for up to a day unless you reported it or a trusted review quarantined it.
 
-A random browser ID helps prevent you from getting your own link back. The server stores a hash of that ID. Clearing browser storage resets it. The first swap starts with a handpicked site, and a reviewed backup can replace a reported or unavailable link.
+A random browser ID helps prevent you from getting your own link back. The server stores a hash of that ID. Clearing browser storage resets it. The first swap starts with a handpicked site, and a reviewed backup can replace a globally quarantined or unavailable link.
 
-The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Reports block the exact link. Recommendations skip the waiting link and use the last 24 hours of receipts to avoid recently seen hosts and hosts submitted since this feature launched. Each tap checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
+The collection stores signed totals by link digest, with the public URL retained while its balance is positive. It contains no visitor IDs. Both the URL and hostname must have a positive score to be recommended. Your pending reports suppress the exact link only for your browser; an independently trusted quarantine suppresses it globally for a limited period. Recommendations skip the waiting link and use the last 24 hours of receipts to avoid recently seen hosts and hosts submitted since this feature launched. Each tap checks up to two candidates within one 40-second budget. A retry recovers the same outstanding pick. Discoveries never advance the queue or send X swap conversions.
 
 ## Run the tests
 
@@ -52,9 +52,9 @@ Only submit links you’re comfortable sharing with strangers. The server checks
 
 With fewer than 12 characters of body text, the server also fetches one foreground image or, if none is present, the HTML body background. The same HTTPS, domain, public IP and redirect checks apply to the image. Downloads are limited to 1 MiB each. Both checks reuse JPEG thumbnails up to 512 pixels across. Animated GIFs and WebP images contribute up to three frames from the start, middle and end. The original file and its metadata stay out of both requests.
 
-Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful review leaves the waiting link in place. If every backup for a reported link is unavailable, an approved submission replaces it without handing either link to that visitor.
+Both checks must pass. Unsafe pages and pages with too little evidence receive different messages. A provider failure or invalid response stops the swap and asks the visitor to retry. The server rechecks links that have waited more than five minutes. The submission, rechecks, backups and retries share a 40-second review budget. An unsuccessful review leaves the waiting link in place. If every backup for a globally quarantined link is unavailable, an approved submission replaces it without handing either link to that visitor.
 
-Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. For that reason, review is advisory: every handoff requires an explicit choice from an untrusted-destination warning and opens in a separate, isolated tab. A report quarantines the exact URL.
+Sampling can miss other images, animation frames, video, JavaScript-rendered content and sites that change after review. For that reason, review is advisory: every handoff requires an explicit choice from an untrusted-destination warning and opens in a separate, isolated tab. A report suppresses the exact URL for its reporter while it awaits independent review.
 
 ## Source guide
 

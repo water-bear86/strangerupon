@@ -6,10 +6,11 @@ export { visitorHash } from './receipt-request.mjs'
 const popular = new Set(ranking)
 const starterSites = ['https://www.firstsounds.org/', 'https://www.gutenberg.org/', 'https://www.fourmilab.ch/earthview/']
 const waitingMessage = 'Your site is still waiting for the next stranger. Come back after they swap.'
-const recoveredMessage = 'The reported waiting link was removed. Your site is waiting for the next stranger.'
+const recoveredMessage = 'The quarantined waiting link was removed. Your site is waiting for the next stranger.'
 const unavailable = () => new ReviewError(503, 'We couldn’t finish the swap just now. Please try again.')
 const reportedLink = () => new ReviewError(422, 'That link was reported and is blocked. Try another page.')
 const blockedReceipt = status => new ReviewError(status, 'The link from your earlier swap was reported. Try a new swap.')
+const suppressedWaiting = () => new ReviewError(409, 'The waiting link is one you reported. Try again after another stranger swaps.')
 
 export function checkDomain(url) {
   const host = new URL(url).hostname.replace(/\.$/, '')
@@ -139,7 +140,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       SELECT destination, created_at FROM receipts r
       WHERE visitor = ${visitor} AND request_id = ${requestId} AND vote IS NULL
         AND created_at > now() - interval '1 day'
-        AND NOT EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination)`
+        AND NOT site_suppressed(${visitor}, r.destination)`
     if (!receipt) throw new ReviewError(404, 'No open swap found. Try submitting your link again.')
     checkDomain(receipt.destination)
     return { url: receipt.destination, time: new Date(receipt.created_at).getTime() }
@@ -152,9 +153,10 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
     const [state] = await sql`
       SELECT w.url, w.revision, w.visitor = ${visitor} AS waiting,
              w.checked_at < now() - interval '5 minutes' AS stale,
-             EXISTS (SELECT 1 FROM quarantine WHERE url = w.url) AS flagged,
-             EXISTS (SELECT 1 FROM quarantine WHERE url = ${submitted}) AS blocked,
-             r.destination, EXISTS (SELECT 1 FROM quarantine WHERE url = r.destination) AS reported,
+             site_quarantined(w.url) AS flagged,
+             site_suppressed(${visitor}, w.url) AND NOT site_quarantined(w.url) AS suppressed,
+             site_suppressed(${visitor}, ${submitted}) AS blocked,
+             r.destination, site_suppressed(${visitor}, r.destination) AS reported,
              p.request_id AS pending_id, p.destination AS pending_url, p.created_at AS pending_at
       FROM waiting w LEFT JOIN receipts r ON r.visitor = ${visitor}
            AND r.request_id = ${requestId} AND r.created_at > now() - interval '1 day'
@@ -178,15 +180,17 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
     }
     if (state.waiting) throw new ReviewError(409, waitingMessage)
     if (state.blocked) throw reportedLink()
+    if (state.suppressed) throw suppressedWaiting()
     incoming ??= await inspect(submitted)
 
     // An older link may have changed while waiting. Do not pass on a changed
-    // redirect or a reported page. Provider outages leave the exchange untouched.
+    // redirect or a quarantined page. Provider outages leave the exchange untouched.
     const replace = state.flagged || (state.stale && !(await canHandOff(state.url, inspect)))
     let replacement = null
     if (replace) {
-      const flagged = await sql`SELECT url FROM quarantine
-        WHERE url IN (SELECT jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb))`
+      const flagged = await sql`
+        SELECT url FROM jsonb_array_elements_text(${JSON.stringify(starterSites)}::jsonb) AS candidates(url)
+        WHERE site_suppressed(${visitor}, url)`
       for (const candidate of starterSites) {
         if (candidate === incoming || candidate === state.url || flagged.some(row => row.url === candidate)) continue
         if (await canHandOff(candidate, inspect)) {
@@ -220,6 +224,7 @@ async function swap(sql, { visitor, requestId, url }, inspect, signal) {
       case 'duplicate': throw new ReviewError(409, 'Someone just left that very link. Try a different one.')
       case 'rejected': throw reportedLink()
       case 'unavailable': throw blockedReceipt(503)
+      case 'suppressed': throw suppressedWaiting()
       case 'advanced': throw new ReviewError(409, recoveredMessage)
       default: throw unavailable()
     }

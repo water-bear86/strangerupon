@@ -257,7 +257,7 @@ async function rateSite(vote) {
       saveReceipt({ ...current, host: result.host, vote: result.vote, score: result.score })
     } else {
       saveReceipt(null)
-      message('Thanks. We’ve blocked that link.')
+      message('Thanks. You won’t receive that link again while we review it.')
     }
   } catch (error) {
     if (error.status === 404 && readReceipt()?.id === current.id) {
